@@ -38,6 +38,7 @@ record Placement(Step step, BlockPos pos) {
         return switch (step) {
             case BASE -> block == Blocks.OBSIDIAN;
             case CRYSTAL -> crystalAt(mc, pos);
+            case BREAK -> !crystalAt(mc, pos);
             case ANCHOR -> block == Blocks.RESPAWN_ANCHOR;
             case CHARGE -> block == Blocks.RESPAWN_ANCHOR &&
             state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) > 0;

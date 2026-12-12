@@ -321,29 +321,28 @@ final class Runner {
             finishAuto();
             return;
         }
-        if (wait > 0 && --wait > 0) {
-            if (pending == null && index < m.steps.length) {
-                switch (m.steps[index]) {
-                    case HIT, TAP -> {
-                        AutoAim.track(owner, locked);
-                        approach(mc);
-                    }
-                    case BACK, FORWARD, WAIT_AIR, WAIT_POP -> AutoAim.track(owner, locked);
-                    default -> {}
-                }
-            }
-            return;
-        }
+        // Camera motion and the action timer run concurrently. Never advance on prediction alone.
+        boolean delaying = wait > 0 && --wait > 0;
         if (pending != null) {
             if (!pending.confirmed(mc)) {
                 if (ticks >= pendingUntil) {
-                    Prism.notify(mc, "Placement not confirmed - replanning");
+                    Prism.notify(mc, "World change not confirmed - replanning");
                     used.put(m, ticks + 20);
                     finishAuto();
-                }
+                } else aim.watch(mc, target, pending);
                 return;
             }
             pending = null;
+        }
+        if (delaying) {
+            if (index == m.steps.length) AutoAim.track(owner, target);
+            else {
+                Step next = m.steps[index];
+                // Preview only: no slot changes, interactions or sequence advancement.
+                aim.prepare(mc, target, m, next, base, anchor);
+                if (next == HIT || next == TAP) approach(mc);
+            }
+            return;
         }
         boolean transition = index == m.steps.length || m.steps[index] == BACK || m.steps[index] == FORWARD;
         if (transition && link(mc)) m = running;
@@ -416,6 +415,11 @@ final class Runner {
         // Start observing lift immediately; a configured delay can exceed the airborne window.
         if (step == JUMP || (index < m.steps.length && m.steps[index] == WAIT_AIR)) wait = 1;
         Prism.notify(mc, m.label + "  " + index + "/" + m.steps.length);
+    }
+
+    private void awaitChange(Step step, BlockPos destination) {
+        pending = new Placement(step, destination);
+        pendingUntil = ticks + Math.max(16, profile.delay + profile.variation + 4);
     }
 
     private boolean select(Predicate<ItemStack> matches) {
@@ -539,6 +543,7 @@ final class Runner {
                     !(entity instanceof EndCrystal crystal) || !crystal.blockPosition().below().equals(base)
                 ) return "Aim at crystal";
                 clicks.prism$attack();
+                awaitChange(BREAK, base);
                 return null;
             }
             case ANCHOR -> {
@@ -655,8 +660,7 @@ final class Runner {
                 finishAuto();
                 return "Placement refused - replanning";
             }
-            pending = new Placement(step, destination);
-            pendingUntil = ticks + Math.max(16, profile.delay + profile.variation + 4);
+            awaitChange(step, destination);
         } else clicks.prism$use();
         return null;
     }

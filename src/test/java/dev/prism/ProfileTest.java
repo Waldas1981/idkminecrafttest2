@@ -26,6 +26,10 @@ public final class ProfileTest {
             turn = next;
         }
         check(turn.aligned() && turn.yaw() == 175 && turn.pitch() == -90);
+        check(Motion.turnCost(0, 0, 1) == 0);
+        check(Motion.turnCost(0, 0, -1) == 1);
+        check(Motion.turnCost(179, .01, -1) < .02);
+        check(Motion.turnCost(-90, 1, 0) < Motion.turnCost(-90, -1, 0));
         check(Motion.approach(3, false, 5));
         check(!Motion.approach(3, false, 80));
         check(Motion.approach(2.7, true, 0) && !Motion.approach(2.7, false, 0));

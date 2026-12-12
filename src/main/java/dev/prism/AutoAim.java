@@ -13,7 +13,7 @@ import net.minecraft.world.phys.HitResult;
 /** Rotate the actual view and then wait for the client's next pick. Never replace hitResult. */
 final class AutoAim {
 
-    private BlockPos aim;
+    private BlockPos aim, plannedAround;
     private Step previous;
     private BlockHitResult placementHit;
 
@@ -107,11 +107,37 @@ final class AutoAim {
                 dz = pos.getZ() + .5 - p.getZ();
             if (!cover && dx * dx + dz * dz < 2.25) continue;
             double cost = x * x + z * z + y * y + .15 * (dx * dx + dz * dz) + (support && !anchor ? 0 : 5);
+            cost += Motion.turnCost(p.getYRot(), dx, dz);
             if (reuseAnchor) cost -= 10;
             if (cost < score && Placement.trace(mc, pos, !reuseAnchor && (anchor || cover || !support)) != null) {
+                if (support && !anchor && !cover && Placement.crystalAt(mc, pos)) continue;
                 best = pos;
                 score = cost;
             }
+        }
+        return best;
+    }
+
+    // During world latency, aim at the expected result, not the old interaction face.
+    void watch(Minecraft mc, Player target, Placement pending) {
+        var pos = pending.pos();
+        switch (pending.step()) {
+            case CRYSTAL, BREAK -> look(mc.player, pos.getX() + .5, pos.getY() + 1.45, pos.getZ() + .5);
+            case BASE, ANCHOR, CHARGE -> look(mc.player, pos.getX() + .5, pos.getY() + .99, pos.getZ() + .5);
+            default -> track(mc.player, target);
+        }
+    }
+
+    private static EndCrystal crystal(Minecraft mc, BlockPos base) {
+        EndCrystal best = null;
+        double nearest = 25;
+        for (var entity : mc.level.entitiesForRendering()) {
+            if (!(entity instanceof EndCrystal c) || !c.isAlive() || c.isRemoved()) continue;
+            if (base != null && !c.blockPosition().below().equals(base)) continue;
+            double distance = c.distanceToSqr(mc.player);
+            if (distance > nearest || !mc.player.hasLineOfSight(c)) continue;
+            best = c;
+            nearest = distance;
         }
         return best;
     }
@@ -121,10 +147,11 @@ final class AutoAim {
         placementHit = null;
         if (step != previous) {
             previous = step;
+            plannedAround = null;
             aim = null;
         }
         switch (step) {
-            case BACK, FORWARD, WAIT_POP -> track(p, target);
+            case BACK, FORWARD, WAIT_AIR, WAIT_POP -> track(p, target);
             case HIT, TAP, WEAKNESS -> {
                 if (!track(p, target)) return "Turning to opponent";
                 if (
@@ -133,15 +160,15 @@ final class AutoAim {
             }
             case BREAK, JUMP -> {
                 if (step == Step.BREAK && allyNearby(mc, base)) return "Teammate near crystal";
-                for (var e : mc.level.entitiesForRendering()) {
-                    if (!(e instanceof EndCrystal) || !e.isAlive() || e.distanceToSqr(p) > 25) continue;
-                    if (base != null && !e.blockPosition().below().equals(base)) continue;
-                    if (!look(p, e.getX(), e.getY() + .45, e.getZ())) return "Turning to crystal";
-                    return mc.hitResult instanceof EntityHitResult hit && hit.getEntity() == e
-                        ? null
-                        : "Tracking crystal";
+                var e = crystal(mc, base);
+                if (e == null) {
+                    track(p, target);
+                    return "Waiting for crystal";
                 }
-                return "Waiting for crystal";
+                if (!look(p, e.getX(), e.getY() + .45, e.getZ())) return "Turning to crystal";
+                return mc.hitResult instanceof EntityHitResult hit && hit.getEntity() == e
+                    ? null
+                    : "Tracking crystal";
             }
             case AIM_LOW -> {
                 if (!rotate(p, p.getYRot(), 90)) return "Looking down";
@@ -157,6 +184,12 @@ final class AutoAim {
             }
             case APPLE, TURTLE, SHIELD, OFFHAND, TOTEM, RESET -> track(p, target);
             case AIM_HIGH, LEDGE, BASE, ANCHOR, COVER, CONTAINER, EXTINGUISH -> {
+                // Replan uncommitted surfaces when the opponent crosses a block boundary.
+                // Later steps (crystal, charge, detonate) stay bound to the placed block.
+                if (!target.blockPosition().equals(plannedAround)) {
+                    plannedAround = target.blockPosition();
+                    aim = null;
+                }
                 if (aim == null) {
                     if (step == Step.ANCHOR && (move == Move.AIR || move == Move.TH3BES)) aim = base;
                     else if (step == Step.COVER && move == Move.BLOCK) aim = base;
@@ -182,7 +215,10 @@ final class AutoAim {
                         step == Step.COVER || step == Step.CONTAINER
                     );
                 }
-                if (aim == null) return "No usable surface";
+                if (aim == null) {
+                    track(p, target);
+                    return "No usable surface";
+                }
             }
             case CRYSTAL -> aim = base;
             case CHARGE, DETONATE -> aim = anchor;

@@ -22,6 +22,12 @@ final class Motion {
         return new Turn((float) (yaw + dx), (float) (pitch + dy), Math.hypot(horizontal - dx, vertical - dy) <= 3);
     }
 
+    // Break near ties in site selection without outweighing an existing usable base.
+    static double turnCost(double yaw, double dx, double dz) {
+        double heading = Math.toDegrees(Math.atan2(-dx, dz));
+        return Math.abs(yawError(yaw, heading)) / 180.0;
+    }
+
     static boolean approach(double distance, boolean walking, double headingError) {
         return Math.abs(headingError) < 18 && distance > (walking ? 2.55 : 2.8);
     }
