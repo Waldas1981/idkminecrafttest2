@@ -15,7 +15,24 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/wrapper-validation@v5
-      - run: ./gradlew clean build --no-daemon --console=plain
+      - name: Compile and test against Minecraft 26.3
+        shell: bash
+        run: ./gradlew clean build gametestClasses --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/prism.log"
+      - name: Launch Fabric client and exercise Prism
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 'true'
+          SDL_AUDIODRIVER: dummy
+        run: |
+          xvfb-run -a ./gradlew runClientGameTest --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/prism.log"
+          grep -F 'Prism client smoke test passed' "$RUNNER_TEMP/prism.log"
+      - name: Report Gradle diagnostics on the check
+        if: failure()
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/prism.log"; then
+            tail -120 "$RUNNER_TEMP/prism.log" | python3 -c 'import sys; print("::error::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: Prism-Fabric-26.3

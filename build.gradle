@@ -1,6 +1,6 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.19.4' }
 group = 'dev.prism'
-version = '0.10.1-preview+26.3'
+version = '1.0.0+26.3'
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
 dependencies {
     minecraft 'com.mojang:minecraft:26.3'
@@ -14,3 +14,15 @@ tasks.register('profileTest', JavaExec) {
     mainClass = 'dev.prism.ProfileTest'
 }
 check.dependsOn profileTest
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
+}
+
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'prism_client_tests'
+    enableGameTests = false
+    enableClientGameTests = true
+}
