@@ -24,7 +24,8 @@ public final class Prism implements ClientModInitializer {
         var group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("prism", "controls"));
         left = key("left", KEY_LBRACKET, group);
         right = key("right", KEY_RBRACKET, group);
-        target = key("target", KEY_V, group);
+        // New mapping ID prevents the old saved V binding from overriding equals on upgrade.
+        target = key("lock", KEY_EQUALS, group);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         activeClient = this;
     }
