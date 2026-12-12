@@ -32,6 +32,21 @@ public final class ProfileTest {
     }
 
     @Test
+    void stickyLock() {
+        var grace = new LockGrace();
+        for (int i = 0; i < 40; i++) check(grace.update(true, 16, false) == LockGrace.State.PAUSE);
+        check(grace.update(true, 16, true) == LockGrace.State.TRACK);
+        for (int i = 0; i < 40; i++) check(grace.update(true, 65 * 65, true) == LockGrace.State.PAUSE);
+        check(grace.update(true, 65 * 65, true) == LockGrace.State.RELEASE);
+        grace.clear();
+        check(grace.update(true, 64 * 64, true) == LockGrace.State.TRACK);
+        check(grace.update(true, 69 * 69, true) == LockGrace.State.RELEASE);
+        check(grace.update(false, 4, true) == LockGrace.State.RELEASE);
+        check(Motion.track(179, 0, -174, 12).equals(new Motion.Turn(186, 12, true)));
+        check(Motion.track(0, 0, 100, -55).equals(new Motion.Turn(27, -19, false)));
+    }
+
+    @Test
     void motionTests() {
         check(Motion.yawError(179, -179) == 2 && Motion.yawError(-179, 179) == -2);
         var turn = Motion.turn(179, 0, -179, 0);

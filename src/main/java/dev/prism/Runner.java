@@ -32,6 +32,7 @@ final class Runner {
     private Player target;
     // Separate from the current move: finishing a combo does not authorize a new opponent.
     private Player locked;
+    private final LockGrace grace = new LockGrace();
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
     private Move running, lastAuto;
@@ -187,6 +188,7 @@ final class Runner {
     void reset() {
         stop();
         locked = null;
+        grace.clear();
         owner = null;
         lastAuto = null;
         cooldown = 0;
@@ -288,6 +290,7 @@ final class Runner {
                 attempts.clear();
                 lastAuto = null;
                 locked = picked;
+                grace.clear();
                 Prism.notify(mc, "Locked  /  @ to stop");
             }
         }
@@ -295,14 +298,21 @@ final class Runner {
             finishAuto();
             return;
         }
-        if (locked != null && !AutoAim.valid(mc, locked)) {
-            locked = null;
-            finishAuto();
-            Prism.notify(mc, "Lock lost");
-            return;
-        }
         if (locked == null) {
             monitor(mc);
+            return;
+        }
+        boolean eligible = mc.level.players().contains(locked) && AutoAim.opponent(owner, locked);
+        var state = grace.update(eligible, owner.distanceToSqr(locked), eligible && owner.hasLineOfSight(locked));
+        if (state != LockGrace.State.TRACK) {
+            // Cancel stale placement/attack steps and release movement immediately. Resume
+            // by planning from the current world, not by replaying an interrupted click.
+            stop();
+            if (state == LockGrace.State.RELEASE) {
+                locked = null;
+                grace.clear();
+                Prism.notify(mc, "Lock lost");
+            } else Prism.notify(mc, "Lock paused / waiting for player");
             return;
         }
         if (

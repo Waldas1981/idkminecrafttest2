@@ -36,15 +36,6 @@ final class AutoAim {
 
     static final int LOCK_RANGE = 64;
 
-    static boolean valid(Minecraft mc, Player player) {
-        return (
-            mc.level.players().contains(player) &&
-            opponent(mc.player, player) &&
-            mc.player.distanceToSqr(player) <= LOCK_RANGE * LOCK_RANGE &&
-            mc.player.hasLineOfSight(player)
-        );
-    }
-
     // The selection ray is separate from Minecraft's action pick. Stop at the first solid face.
     static Player pick(Minecraft mc) {
         var self = mc.player;
@@ -74,19 +65,26 @@ final class AutoAim {
 
     static boolean track(LocalPlayer p, Player target) {
         var center = target.getBoundingBox().getCenter();
-        return look(p, center.x, center.y, center.z);
+        return look(p, center.x, center.y, center.z, true);
     }
 
     private static boolean look(LocalPlayer p, double x, double y, double z) {
+        return look(p, x, y, z, false);
+    }
+
+    private static boolean look(LocalPlayer p, double x, double y, double z, boolean tracking) {
         double dx = x - p.getX(),
             dz = z - p.getZ();
         double yaw = dx == 0 && dz == 0 ? p.getYRot() : Math.toDegrees(Math.atan2(-dx, dz));
         double pitch = Math.toDegrees(Math.atan2(p.getEyeY() - y, Math.hypot(dx, dz)));
-        return rotate(p, yaw, pitch);
+        return tracking ? apply(p, Motion.track(p.getYRot(), p.getXRot(), yaw, pitch)) : rotate(p, yaw, pitch);
     }
 
     private static boolean rotate(LocalPlayer p, double yaw, double pitch) {
-        Motion.Turn turn = Motion.turn(p.getYRot(), p.getXRot(), yaw, pitch);
+        return apply(p, Motion.turn(p.getYRot(), p.getXRot(), yaw, pitch));
+    }
+
+    private static boolean apply(LocalPlayer p, Motion.Turn turn) {
         p.setYRot(turn.yaw());
         p.setXRot(turn.pitch());
         return turn.aligned();

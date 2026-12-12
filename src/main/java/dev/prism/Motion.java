@@ -22,6 +22,18 @@ final class Motion {
         return new Turn((float) (yaw + dx), (float) (pitch + dy), Math.hypot(horizontal - dx, vertical - dy) <= 3);
     }
 
+    // Follow small changes without a trailing error. Large turns (including returns
+    // from block placement) remain bounded and always take the shortest yaw path.
+    static Turn track(float yaw, float pitch, double desiredYaw, double desiredPitch) {
+        double dx = yawError(yaw, desiredYaw);
+        double dy = Math.clamp(desiredPitch, -90, 90) - pitch;
+        return new Turn(
+            (float) (yaw + Math.clamp(dx, -27, 27)),
+            (float) (pitch + Math.clamp(dy, -19, 19)),
+            Math.abs(dx) <= 27 && Math.abs(dy) <= 19
+        );
+    }
+
     // Break near ties in site selection without outweighing an existing usable base.
     static double turnCost(double yaw, double dx, double dz) {
         double heading = Math.toDegrees(Math.atan2(-dx, dz));

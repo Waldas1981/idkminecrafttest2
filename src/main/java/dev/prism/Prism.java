@@ -16,7 +16,7 @@ public final class Prism implements ClientModInitializer {
 
     private static Prism activeClient;
     private KeyMapping left, right, target;
-    private boolean plusPressed;
+    private boolean plusPressed, alternateHeld;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
     private final RightHand rightHand = new RightHand();
     private final Runner runner = new Runner(profile);
@@ -62,6 +62,9 @@ public final class Prism implements ClientModInitializer {
         plusPressed = false;
         boolean mapped = false;
         while (target.consumeClick()) mapped = true;
+        // Ignore key-repeat clicks so someone crossing the view cannot steal the lock.
+        mapped &= !alternateHeld;
+        alternateHeld = target.isDown();
         boolean menu = left.consumeClick() | right.consumeClick();
         if (
             mc.player == null ||
