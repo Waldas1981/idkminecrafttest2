@@ -28,3 +28,15 @@ fabricApi.configureTests {
     enableGameTests = false
     enableClientGameTests = true
 }
+
+// Use Mesa's software OpenGL backend only in the isolated CI client.
+if (providers.gradleProperty('smokeOpenGL').isPresent()) {
+    tasks.named('runClientGameTest') {
+        def options = layout.buildDirectory.file('run/clientGameTest/options.txt')
+        doFirst {
+            def file = options.get().asFile
+            file.parentFile.mkdirs()
+            file.text = 'version:4896\npreferredGraphicsBackend:"opengl"\n'
+        }
+    }
+}

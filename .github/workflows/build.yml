@@ -18,6 +18,32 @@ jobs:
       - name: Compile and test against Minecraft 26.3
         shell: bash
         run: ./gradlew clean build gametestClasses --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/prism.log"
+      - name: Report Gradle diagnostics on the check
+        if: failure()
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/prism.log"; then
+            tail -50 "$RUNNER_TEMP/prism.log" | python3 -c 'import sys; print("::error::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Prism-Fabric-26.3
+          path: build/libs/prism-*.jar
+          if-no-files-found: error
+  client:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install software graphics drivers
+        run: sudo apt-get update -qq && sudo apt-get install -y mesa-vulkan-drivers
       - name: Launch Fabric client and exercise Prism
         shell: bash
         env:
@@ -25,20 +51,14 @@ jobs:
           SDL_AUDIODRIVER: dummy
           SDL_VIDEODRIVER: x11
         run: |
-          timeout 180s xvfb-run -a ./gradlew runClientGameTest --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/prism.log"
+          timeout 240s xvfb-run -a ./gradlew -PsmokeOpenGL runClientGameTest --no-daemon --console=plain 2>&1 | tee "$RUNNER_TEMP/prism.log"
           grep -F 'Prism client smoke test passed' "$RUNNER_TEMP/prism.log"
-      - name: Report Gradle diagnostics on the check
+      - name: Show last client messages
         if: failure()
-        shell: bash
         run: |
           if test -f "$RUNNER_TEMP/prism.log"; then
-            tail -120 "$RUNNER_TEMP/prism.log" | python3 -c 'import sys; print("::error::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
+            tail -45 "$RUNNER_TEMP/prism.log" | python3 -c 'import sys; print("::error::" + sys.stdin.read().replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))'
           fi
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Prism-Fabric-26.3
-          path: build/libs/prism-*.jar
-          if-no-files-found: error
   release:
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/arena/532a9c8c-idkminecrafttest2' && startsWith(github.event.head_commit.message, 'Release Prism 1.0.0')
@@ -59,4 +79,4 @@ jobs:
           sha256sum "$jar" > SHA256SUMS
           cat SHA256SUMS
           gh release create v1.0.0-26.3 "$jar" SHA256SUMS --draft --target "$GITHUB_SHA" \
-            --title 'Prism 1.0.0 • Fabric 26.3' --notes 'First stable Prism client release for Minecraft Java Edition 26.3.'
+            --title 'Prism 1.0.0 • Fabric 26.3' --notes 'Draft: waiting for the client smoke test.'
