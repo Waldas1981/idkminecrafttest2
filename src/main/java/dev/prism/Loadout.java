@@ -38,8 +38,13 @@ final class Loadout {
         }
         for (int i = 9; i < 36; i++) {
             ItemStack s = mc.player.getInventory().getItem(i);
-            if (!s.isEmpty() && sword(s)) reserveSword = true;
-            if (!s.isEmpty()) reserves.merge(s.getItem(), s.getCount(), Integer::sum);
+            if (s.isEmpty()) continue;
+            if (sword(s)) reserveSword = true;
+            if (free > 0) {
+                turtle |= potion(s, true);
+                weakness |= potion(s, false);
+            }
+            reserves.merge(s.getItem(), s.getCount(), Integer::sum);
         }
     }
 
@@ -70,6 +75,10 @@ final class Loadout {
 
     private int count(Item item) {
         return counts.getOrDefault(item, 0);
+    }
+
+    private boolean available(Item item) {
+        return count(item) > 0 || (free > 0 && reserves.getOrDefault(item, 0) > 0);
     }
 
     private boolean cover() {
@@ -126,7 +135,7 @@ final class Loadout {
             case DOUBLE_ANCHOR -> anchor(2);
             case AIR -> Placement.anchorsAllowed(mc) && supplies(1, 0, 1, 0, false);
             case W_TAP -> sword || (reserveSword && free > 0);
-            case TOTEM_TAP -> count(Items.TOTEM_OF_UNDYING) > 0;
+            case TOTEM_TAP -> available(Items.TOTEM_OF_UNDYING);
             case BOTH -> {
                 int available = count(Items.TOTEM_OF_UNDYING);
                 boolean off = mc.player.getOffhandItem().getItem() == Items.TOTEM_OF_UNDYING;
@@ -141,13 +150,14 @@ final class Loadout {
             case TIMING -> mc.player.onGround() && nearbyCrystal();
             case DIG_DOWN -> nearbyCrystal();
             case FIGHT -> target.isOnFire();
-            case TOP -> cover() && AutoAim.site(mc, target, false, false, true) != null;
-            case BLOCK -> cover() && count(Items.OBSIDIAN) > 0;
-            case CHEST -> (count(Items.CHEST) + count(Items.ANVIL) > 0) &&
+            case TOP -> (available(Items.STONE) || available(Items.DIRT) || available(Items.COBBLESTONE)) &&
             AutoAim.site(mc, target, false, false, true) != null;
-            case ESCAPE, FLASH -> count(Items.ENDER_PEARL) > 0;
-            case GUARD -> count(Items.SHIELD) > 0;
-            case GAP -> count(Items.GOLDEN_APPLE) + count(Items.ENCHANTED_GOLDEN_APPLE) > 0;
+            case BLOCK -> cover() && count(Items.OBSIDIAN) > 0;
+            case CHEST -> (available(Items.CHEST) || available(Items.ANVIL)) &&
+            AutoAim.site(mc, target, false, false, true) != null;
+            case ESCAPE, FLASH -> available(Items.ENDER_PEARL);
+            case GUARD -> available(Items.SHIELD);
+            case GAP -> available(Items.GOLDEN_APPLE) || available(Items.ENCHANTED_GOLDEN_APPLE);
             case DEBUFF -> weakness;
             case POTION -> turtle;
             default -> false;

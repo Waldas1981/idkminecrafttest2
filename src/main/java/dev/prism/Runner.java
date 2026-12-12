@@ -32,6 +32,7 @@ final class Runner {
     private Player target;
     // Separate from the current move: finishing a combo does not authorize a new opponent.
     private Player locked;
+    private final TargetHold<Player> hold = new TargetHold<>();
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
     private Move running, lastAuto;
@@ -182,6 +183,7 @@ final class Runner {
     void reset() {
         stop();
         locked = null;
+        hold.release();
         owner = null;
         lastAuto = null;
         cooldown = 0;
@@ -190,6 +192,7 @@ final class Runner {
     }
 
     void pauseForRefill() {
+        if (!hold.consumed()) hold.release();
         // The inventory opened by Prism interrupts the move, not the player's target choice.
         stop();
     }
@@ -248,7 +251,7 @@ final class Runner {
         if (!notes.isEmpty()) Prism.notify(mc, String.join("  /  ", notes));
     }
 
-    void tick(Minecraft mc) {
+    void tick(Minecraft mc, boolean targeting, long now) {
         if (profile.enabled.isEmpty()) {
             if (owner != null) reset();
             return;
@@ -268,9 +271,27 @@ final class Runner {
         ticks++;
         releaseMovement(mc);
         if (!profile.auto || profile.selected == null || owner.isCreative()) {
+            hold.release();
             if (locked != null) reset();
             monitor(mc);
             return;
+        }
+        if (!targeting) hold.release();
+        else if (!hold.consumed()) {
+            // A new press relinquishes the old lock so the camera is free during selection.
+            if (locked != null) {
+                stop();
+                locked = null;
+                cooldown = 0;
+            }
+            Player picked = owner.isUsingItem() ? null : AutoAim.find(mc, null, profile.walk);
+            int percent = hold.progress(picked, now);
+            if (percent < 100) {
+                Prism.notify(mc, picked == null ? "Aim at an opponent" : "Locking  /  " + percent + "%");
+                return;
+            }
+            locked = picked;
+            Prism.notify(mc, "Locked  /  @ to stop");
         }
         if (running != null && !profile.enabled.contains(running)) {
             finishAuto();
@@ -281,10 +302,6 @@ final class Runner {
             finishAuto();
             Prism.notify(mc, "Lock lost");
             return;
-        }
-        if (locked == null && !owner.isUsingItem()) {
-            locked = AutoAim.find(mc, null, profile.walk);
-            if (locked != null) Prism.notify(mc, "Locked  /  @ to stop");
         }
         if (locked == null) {
             monitor(mc);
@@ -427,7 +444,7 @@ final class Runner {
         var inv = owner.getInventory();
         for (int i = 0; i < 9; i++) if (matches.test(inv.getItem(i))) {
             inv.setSelectedSlot(i);
-            return true;
+            return matches.test(owner.getMainHandItem());
         }
         return false;
     }
@@ -459,8 +476,8 @@ final class Runner {
         return false;
     }
 
-    private boolean select(Item... choices) {
-        return select(s -> {
+    private boolean equipAny(Minecraft mc, Item... choices) {
+        return restock(mc, s -> {
             for (Item item : choices) if (s.getItem() == item) return true;
             return false;
         });
@@ -491,7 +508,7 @@ final class Runner {
                     (target != null && other != target)
                 ) return "Aim at opponent";
                 if (step == HIT && !restock(mc, Loadout::sword)) return "Need sword";
-                if (step == TAP && !select(Items.TOTEM_OF_UNDYING)) return "Need totem";
+                if (step == TAP && !equipAny(mc, Items.TOTEM_OF_UNDYING)) return "Need totem";
                 if (p.getAttackStrengthScale(0.5f) < 0.95f) return "Recovering";
                 // Prime the sprint on the preceding tick so the server sees it before the hit.
                 if (!primed) {
@@ -580,8 +597,8 @@ final class Runner {
                 } else if (!obsidian || block.getDirection() != Direction.UP) return "Aim at obsidian top";
                 if (
                     step == CONTAINER
-                        ? !select(Items.CHEST, Items.ANVIL)
-                        : !select(Items.COBBLESTONE, Items.STONE, Items.DIRT)
+                        ? !equipAny(mc, Items.CHEST, Items.ANVIL)
+                        : !equipAny(mc, Items.COBBLESTONE, Items.STONE, Items.DIRT)
                 ) return "Need cover item";
             }
             case EXTINGUISH -> {
@@ -593,7 +610,7 @@ final class Runner {
                 return null;
             }
             case TOTEM -> {
-                return select(Items.TOTEM_OF_UNDYING) ? null : "Need hotbar totem";
+                return material(mc, Items.TOTEM_OF_UNDYING) ? null : "Need totem or free slot";
             }
             case OFFHAND -> {
                 return equip(mc) ? null : "Need inventory totem";
@@ -628,23 +645,23 @@ final class Runner {
                 return "Mining";
             }
             case SHIELD, APPLE, TURTLE -> {
-                if (step == SHIELD && !select(Items.SHIELD)) return "Need shield";
+                if (step == SHIELD && !equipAny(mc, Items.SHIELD)) return "Need shield";
                 if (
-                    step == APPLE && !select(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
+                    step == APPLE && !equipAny(mc, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
                 ) return "Need apple";
-                if (step == TURTLE && !select(s -> Loadout.potion(s, true))) return "Need Turtle Master";
+                if (step == TURTLE && !restock(mc, s -> Loadout.potion(s, true))) return "Need Turtle Master";
                 clicks.prism$use();
                 press(mc.options.keyUse);
                 return null;
             }
             case WEAKNESS -> {
-                if (!select(s -> Loadout.potion(s, false))) return "Need splash Weakness";
+                if (!restock(mc, s -> Loadout.potion(s, false))) return "Need splash Weakness";
             }
             case RESET -> {
                 return popWindow > 0 || p.getHealth() <= p.getMaxHealth() / 2 ? null : "Health above half";
             }
             case PEARL -> {
-                if (!select(Items.ENDER_PEARL)) return "Need pearl";
+                if (!equipAny(mc, Items.ENDER_PEARL)) return "Need pearl";
             }
             default -> throw new IllegalStateException(step.name());
         }

@@ -18,6 +18,7 @@ final class Panel extends Screen {
         MUTED = 0xffa3aec9,
         LILAC = 0xffbbabff;
     private final Profile p;
+    private final Bindings bindings;
     private final List<Area> areas = new ArrayList<>();
     private int tab, mx, my;
     private boolean saved = true;
@@ -28,9 +29,10 @@ final class Panel extends Screen {
         }
     }
 
-    Panel(Profile profile) {
+    Panel(Profile profile, Bindings bindings) {
         super(Component.literal("Prism"));
         p = profile;
+        this.bindings = bindings;
     }
 
     public boolean isPauseScreen() {
@@ -125,9 +127,7 @@ final class Panel extends Screen {
             rh = (h - 122) / 5,
             n = 0;
         String hint = p.auto
-            ? (p.combo
-                    ? "Look to lock   /   Auto Combo   /   @ Stop all"
-                    : "Look to lock   /   Cycle   /   @ Stop all")
+            ? (p.combo ? "Hold 3s   /   Auto Combo   /   @ Stop all" : "Hold 3s   /   Cycle   /   @ Stop all")
             : "Auto paused    /    @ Stop all";
         for (Move m : Move.values())
             if (m.section == tab) {
@@ -172,21 +172,26 @@ final class Panel extends Screen {
                 ? "ON: pick by stance, health and items. OFF: cycle."
                 : "Enables crystal and anchor combos + auto aim";
         }
+        boolean keys = my >= y + h - 24 && my < y + h && mx >= x + 9 && mx < x + w - 64;
+        if (keys) hint = "Use: " + bindings.use() + "  /  Attack: " + bindings.attack();
+        while (hint.length() > 1 && font.width(hint) > w - 24) hint = hint.substring(0, hint.length() - 1);
         text(g, saved ? hint : "Could not save config", x + 12, y + h - 63, saved ? LILAC : 0xffff8877);
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);
         timing(g, x + 9, y + h - 43, cw - 4, false);
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
-        text(
-            g,
-            !p.auto
+        String status = bindings.conflict() != null
+            ? bindings.conflict()
+            : !p.auto
                 ? "Auto paused"
                 : p.selected == null
                     ? "Enable a move to start"
-                    : "Ready  /  Look at an opponent",
-            x + 12,
-            y + h - 17,
-            MINT
+                    : "Hold " + bindings.lock() + " for 3s on opponent";
+        if (keys && bindings.conflict() == null) status = "Slots: " + bindings.hotbar();
+        while (status.length() > 1 && font.width(status) > w - 80) status = status.substring(
+            0,
+            status.length() - 1
         );
+        text(g, status, x + 12, y + h - 17, bindings.conflict() == null ? MINT : 0xffff8877);
         button(g, "All off", x + w - 63, y + h - 21, 52, false, p::allOff);
     }
 }

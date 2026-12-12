@@ -15,7 +15,7 @@ import org.lwjgl.sdl.SDLKeyboard;
 public final class Prism implements ClientModInitializer {
 
     private static Prism activeClient;
-    private KeyMapping left, right;
+    private KeyMapping left, right, target;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
     private final RightHand rightHand = new RightHand();
     private final Runner runner = new Runner(profile);
@@ -24,6 +24,7 @@ public final class Prism implements ClientModInitializer {
         var group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("prism", "controls"));
         left = key("left", KEY_LBRACKET, group);
         right = key("right", KEY_RBRACKET, group);
+        target = key("target", KEY_V, group);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         activeClient = this;
     }
@@ -51,6 +52,8 @@ public final class Prism implements ClientModInitializer {
     }
 
     private void tick(Minecraft mc) {
+        // Use held state, not queued presses, for target selection.
+        while (target.consumeClick()) {}
         boolean menu = left.consumeClick() | right.consumeClick();
         if (
             mc.player == null ||
@@ -75,14 +78,24 @@ public final class Prism implements ClientModInitializer {
         if (menu) {
             rightHand.clear();
             runner.reset();
-            mc.gui.setScreen(new Panel(profile));
+            mc.gui.setScreen(new Panel(profile, Bindings.scan(mc.options, target)));
         } else {
             boolean active = runner.automatic();
             if (rightHand.begin(mc, profile)) {
                 runner.pauseForRefill();
                 return;
             }
-            runner.tick(mc);
+            boolean down = target.isDown();
+            if (down) {
+                String conflict = Bindings.conflict(mc.options, target);
+                if (conflict != null) {
+                    runner.reset();
+                    notify(mc, conflict + " / Rebind in Controls");
+                    return;
+                }
+                if (!profile.auto || profile.selected == null) notify(mc, "Enable Auto Place in Chrystal first");
+            }
+            runner.tick(mc, down, System.nanoTime());
             if (active && !runner.automatic()) rightHand.restore(mc.player);
         }
     }

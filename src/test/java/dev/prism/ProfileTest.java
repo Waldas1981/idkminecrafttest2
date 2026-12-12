@@ -13,6 +13,26 @@ public final class ProfileTest {
         if (!condition) throw new AssertionError();
     }
 
+    private static void holdTests() {
+        var hold = new TargetHold<Object>();
+        Object first = new Object(),
+            other = new Object();
+        long tick = 50_000_000L;
+        for (int i = 0; i < 60; i++) check(hold.progress(first, i * tick) < 100);
+        check(hold.progress(other, 60 * tick) == 0);
+        check(hold.progress(null, 61 * tick) == 0);
+        check(hold.progress(other, 62 * tick) == 0);
+        check(hold.progress(other, 122 * tick) == 0); // Client stalled.
+        for (int i = 123; i < 182; i++) check(hold.progress(other, i * tick) < 100);
+        check(hold.progress(other, 182 * tick) == 100 && hold.consumed());
+        check(hold.progress(first, 183 * tick) == 0 && hold.consumed());
+        hold.release();
+        check(!hold.consumed() && hold.progress(first, 184 * tick) == 0);
+        check(hold.progress(first, 185 * tick) > 0);
+        hold.release();
+        check(hold.progress(first, 186 * tick) == 0);
+    }
+
     private static void motionTests() {
         check(Motion.yawError(179, -179) == 2 && Motion.yawError(-179, 179) == -2);
         var turn = Motion.turn(179, 0, -179, 0);
@@ -77,6 +97,7 @@ public final class ProfileTest {
         try {
             comboTests();
             motionTests();
+            holdTests();
             Profile p = new Profile(file);
             check(p.enabled.isEmpty() && p.selected == null && p.auto);
             int[] counts = new int[4];

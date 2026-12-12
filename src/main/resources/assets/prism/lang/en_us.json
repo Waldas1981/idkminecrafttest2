@@ -1,5 +1,6 @@
 {
   "key.category.prism.controls":"Prism",
   "key.prism.left":"Open panel (alternate)",
-  "key.prism.right":"Open panel"
+  "key.prism.right":"Open panel",
+  "key.prism.target":"Lock opponent (hold 3 seconds)"
 }
