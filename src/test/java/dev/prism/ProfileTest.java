@@ -115,7 +115,15 @@ public final class ProfileTest {
             check(copy.placementReady() && copy.save() && new Profile(file).placementReady());
             copy.toggle(BURST);
             check(!copy.placementReady());
-            System.out.println("Profile and combo tests passed");
+            copy.allOff();
+            check(copy.enabled.isEmpty() && !copy.auto && !copy.combo && copy.selected == null);
+            check(copy.save());
+            Profile disabled = new Profile(file);
+            check(!disabled.auto && !disabled.combo && disabled.enabled.isEmpty() && disabled.selected == null);
+            check(
+                !disabled.placementReady() && disabled.delay == copy.delay && disabled.variation == copy.variation
+            );
+            System.out.println("Profile, combo and shutdown persistence tests passed");
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);

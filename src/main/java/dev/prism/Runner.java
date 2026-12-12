@@ -30,6 +30,8 @@ final class Runner {
     private int index, wait, swapWait, clock, popWindow, airTicks;
     private boolean hadTotem;
     private Player target;
+    // Separate from the current move: finishing a combo does not authorize a new opponent.
+    private Player locked;
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
     private Move running, lastAuto;
@@ -37,7 +39,7 @@ final class Runner {
     private Placement pending;
     private int pendingUntil;
     private int stalled, cooldown;
-    private boolean manual, targetTotem;
+    private boolean manual, targetTotem, startedSprint;
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
     private int ticks;
 
@@ -129,8 +131,17 @@ final class Runner {
         pressed.clear();
     }
 
+    private void sprint() {
+        if (!owner.isSprinting()) {
+            owner.setSprinting(true);
+            startedSprint = true;
+        }
+    }
+
     private void stop() {
         release();
+        if (startedSprint) owner.setSprinting(false);
+        startedSprint = false;
         index = wait = airTicks = stalled = 0;
         aim = null;
         pending = null;
@@ -142,12 +153,23 @@ final class Runner {
 
     void reset() {
         stop();
+        locked = null;
         owner = null;
         manual = false;
         lastAuto = null;
         cooldown = 0;
         hadTotem = false;
         swapWait = popWindow = 0;
+    }
+
+    void pauseForRefill() {
+        // The inventory opened by Prism interrupts the move, not the player's target choice.
+        stop();
+    }
+
+    void shutdown() {
+        reset();
+        used.clear();
     }
 
     private static boolean totem(ItemStack s) {
@@ -218,28 +240,37 @@ final class Runner {
         }
         ticks++;
         if (held != manual) {
+            locked = null;
             stop();
             manual = held;
         }
-        if (automatic() && (!profile.auto || owner.isCreative() || !profile.enabled.contains(running))) {
+        boolean auto = !held && profile.auto && profile.selected != null && !owner.isCreative();
+        if (!auto) locked = null;
+        if (automatic() && (!auto || !profile.enabled.contains(running))) {
             finishAuto();
             return;
         }
-        if (!held && profile.auto && profile.selected != null && !owner.isCreative()) {
+        if (auto) {
+            if (locked != null && AutoAim.find(mc, locked) == null) {
+                locked = null;
+                finishAuto();
+                Prism.notify(mc, "Lock lost");
+                return;
+            }
+            if (locked == null && !owner.isUsingItem()) {
+                locked = AutoAim.find(mc, null);
+                if (locked != null) Prism.notify(mc, "Locked  /  @ to stop");
+            }
             if (running != null) {
-                if (AutoAim.find(mc, target) == null) {
-                    finishAuto();
-                    return;
-                }
                 if (holdingTotem(target)) targetTotem = true;
-            } else if (cooldown > 0) cooldown--;
-            else if (!owner.isUsingItem()) {
-                Player nearby = AutoAim.find(mc, null);
-                if (nearby != null) {
-                    running = choose(mc, nearby);
+            } else if (locked != null) {
+                AutoAim.track(owner, locked);
+                if (cooldown > 0) cooldown--;
+                else if (!owner.isUsingItem()) {
+                    running = choose(mc, locked);
                     if (running == null) cooldown = 2;
-                    if (running != null) {
-                        target = nearby;
+                    else {
+                        target = locked;
                         targetTotem = holdingTotem(target);
                         aim = new AutoAim();
                         wait = profile.waitTicks();
@@ -259,7 +290,15 @@ final class Runner {
             if (automatic()) finishAuto();
             return;
         }
-        if (wait > 0 && --wait > 0) return;
+        if (wait > 0 && --wait > 0) {
+            if (automatic() && pending == null && index < m.steps.length) {
+                switch (m.steps[index]) {
+                    case HIT, TAP, BACK, FORWARD, WAIT_AIR, WAIT_POP -> AutoAim.track(owner, locked);
+                    default -> {}
+                }
+            }
+            return;
+        }
         if (pending != null) {
             if (!pending.confirmed(mc)) {
                 if (ticks >= pendingUntil) {
@@ -402,7 +441,7 @@ final class Runner {
                 if (step == HIT && !select(Loadout::sword)) return "Need sword";
                 if (step == TAP && !select(Items.TOTEM_OF_UNDYING)) return "Need totem";
                 if (p.getAttackStrengthScale(0.5f) < 0.9f) return "Recovering";
-                p.setSprinting(true);
+                sprint();
                 clicks.prism$attack();
                 target = other;
                 return null;
@@ -496,12 +535,13 @@ final class Runner {
             case BACK -> {
                 if (mc.options.keyUp.isDown() && !automatic()) return "Release forward for backstep";
                 p.setSprinting(false);
+                startedSprint = false;
                 press(mc.options.keyDown);
                 return null;
             }
             case FORWARD -> {
                 press(mc.options.keyUp);
-                p.setSprinting(true);
+                sprint();
                 return null;
             }
             case JUMP -> {

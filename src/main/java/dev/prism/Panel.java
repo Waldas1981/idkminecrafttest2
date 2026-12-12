@@ -125,9 +125,9 @@ final class Panel extends Screen {
             n = 0;
         String hint = p.auto
             ? (p.combo
-                    ? "Auto Combo: adaptive   /   C: manual override"
-                    : "Auto: cycle moves   /   C: manual override")
-            : "C  Hold to run     /     V  Cycle enabled moves";
+                    ? "Look to lock   /   Auto Combo   /   @ Stop all"
+                    : "Look to lock   /   Cycle   /   @ Stop all")
+            : "C Hold     /     V Cycle     /     @ Stop all";
         for (Move m : Move.values())
             if (m.section == tab) {
                 int a = x + 9 + (n % 2) * cw,
@@ -176,10 +176,6 @@ final class Panel extends Screen {
         timing(g, x + 9, y + h - 43, cw - 4, false);
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
         text(g, "Manual: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
-        button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
-            p.auto = false;
-            p.enabled.clear();
-            p.selected = null;
-        });
+        button(g, "All off", x + w - 63, y + h - 21, 52, false, p::allOff);
     }
 }

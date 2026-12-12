@@ -41,6 +41,11 @@ final class RightHand {
         previouslyHeld = requested = false;
     }
 
+    void cancel(Minecraft mc) {
+        if (screen != null && mc.gui.screen() == screen && safe(mc)) screen.onClose();
+        clear();
+    }
+
     boolean busy() {
         return screen != null;
     }

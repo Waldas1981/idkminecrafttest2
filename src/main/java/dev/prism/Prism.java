@@ -14,6 +14,7 @@ import org.lwjgl.sdl.SDLKeyboard;
 
 public final class Prism implements ClientModInitializer {
 
+    private static Prism activeClient;
     private KeyMapping left, right, run, next;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
     private final RightHand rightHand = new RightHand();
@@ -26,6 +27,7 @@ public final class Prism implements ClientModInitializer {
         run = key("run", KEY_C, group);
         next = key("next", KEY_V, group);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        activeClient = this;
     }
 
     private KeyMapping key(String name, int code, KeyMapping.Category group) {
@@ -34,6 +36,20 @@ public final class Prism implements ClientModInitializer {
 
     static void notify(Minecraft mc, String text) {
         mc.gui.hud.setOverlayMessage(Component.literal("Prism  /  " + text), false);
+    }
+
+    // Called on the client input thread, before the next vanilla input update or runner tick.
+    public static boolean emergencyStop(Minecraft mc) {
+        Prism client = activeClient;
+        if (client == null || mc.player == null) return false;
+        Profile p = client.profile;
+        if (!p.auto && !p.combo && p.enabled.isEmpty() && !client.rightHand.busy()) return false;
+        p.allOff();
+        client.runner.shutdown();
+        client.rightHand.cancel(mc);
+        if (mc.gui.screen() instanceof Panel panel) panel.onClose();
+        notify(mc, p.save() ? "All off" : "All off - settings not saved");
+        return true;
     }
 
     private void tick(Minecraft mc) {
@@ -73,7 +89,7 @@ public final class Prism implements ClientModInitializer {
         } else {
             boolean active = runner.automatic();
             if (rightHand.begin(mc, profile, run.isDown())) {
-                runner.reset();
+                runner.pauseForRefill();
                 return;
             }
             runner.tick(mc, run.isDown(), cycle);

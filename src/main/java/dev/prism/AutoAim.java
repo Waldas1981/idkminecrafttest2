@@ -36,19 +36,23 @@ final class AutoAim {
         );
     }
 
+    // Acquisition requires an actual player pick. Once locked, placement steps may look away.
     static Player find(Minecraft mc, Player locked) {
-        var p = mc.player;
-        double range = 4.5 * 4.5;
-        Player best = null;
-        for (Player other : mc.level.players()) {
-            if (locked != null && other != locked) continue;
-            double d = p.distanceToSqr(other);
-            if (d <= range && opponent(p, other) && p.hasLineOfSight(other)) {
-                best = other;
-                range = d;
-            }
+        Player candidate = locked;
+        if (candidate == null) {
+            if (
+                !(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Player picked)
+            ) return null;
+            candidate = picked;
         }
-        return best;
+        var p = mc.player;
+        if (!mc.level.players().contains(candidate) || !opponent(p, candidate)) return null;
+        if (p.distanceToSqr(candidate) > 4.5 * 4.5 || !p.hasLineOfSight(candidate)) return null;
+        return candidate;
+    }
+
+    static void track(LocalPlayer p, Player target) {
+        look(p, target.getX(), target.getY() + 1, target.getZ());
     }
 
     static boolean allyNearby(Minecraft mc, BlockPos pos) {
@@ -111,8 +115,9 @@ final class AutoAim {
             aim = null;
         }
         switch (step) {
+            case BACK, FORWARD, WAIT_POP -> track(p, target);
             case HIT, TAP, WEAKNESS -> {
-                look(p, target.getX(), target.getY() + 1, target.getZ());
+                track(p, target);
                 if (
                     !(mc.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target
                 ) return "Tracking player";

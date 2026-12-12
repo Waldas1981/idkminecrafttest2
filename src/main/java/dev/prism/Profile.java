@@ -79,6 +79,12 @@ final class Profile {
         auto = combo = true;
     }
 
+    void allOff() {
+        auto = combo = false;
+        selected = null;
+        enabled.clear();
+    }
+
     void cycle() {
         selected = nextAfter(selected);
     }
