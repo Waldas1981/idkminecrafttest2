@@ -5,6 +5,7 @@ import static dev.prism.Move.*;
 
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.EnumSet;
 
 public final class ProfileTest {
@@ -68,6 +69,34 @@ public final class ProfileTest {
         var high = new ComboPlan(LEDGE, true, false, false, false, false);
         var airborne = new ComboPlan(ComboPlan.Stance.AIR, true, false, false, false, false);
         var critical = new ComboPlan(ComboPlan.Stance.AIR, true, true, false, false, false);
+        var history = new EnumMap<Move, Integer>(Move.class);
+        var rotation = EnumSet.of(HIT_CRYSTAL, DOUBLE, W_TAP, CHAIN, BLAST, LEDGING);
+        int tick = 1;
+        for (int round = 0; round < 3; round++) {
+            for (Move expected : new Move[] { HIT_CRYSTAL, DOUBLE, W_TAP, CHAIN }) {
+                Move next = still.best(rotation, m -> true, history);
+                check(next == expected);
+                history.put(next, tick++);
+            }
+        }
+        check(high.best(rotation, m -> true, history) == LEDGING);
+        check(still.best(rotation, m -> m != HIT_CRYSTAL, history) == DOUBLE);
+        check(still.best(rotation, m -> false, history) == null);
+        history.put(HIT_CRYSTAL, tick++);
+        check(airborne.follow(W_TAP, rotation, m -> true, history) == DOUBLE);
+        history.put(ESCAPE, tick++);
+        check(critical.best(enabled, m -> true, history) == ESCAPE);
+        history.clear();
+        check(still.best(enabled, m -> true, history) == HIT_CRYSTAL);
+        // With suitable conditions and recovery actions cooling down, every sequence gets a turn.
+        var all = EnumSet.allOf(Move.class);
+        var scenario = new ComboPlan(LEDGE, true, true, true, true, true);
+        var recovery = EnumSet.of(GAP, POTION, GUARD, BOTH, ESCAPE);
+        for (int n = 1; n <= 27; n++) {
+            Move next = scenario.best(all, m -> !history.containsKey(m) || !recovery.contains(m), history);
+            check(next != null && !next.passive() && !history.containsKey(next));
+            history.put(next, n);
+        }
         check(still.best(enabled, m -> true) == HIT_CRYSTAL);
         check(still.best(enabled, m -> m == W_TAP) == W_TAP);
         check(still.best(enabled, m -> false) == null);
@@ -160,6 +189,11 @@ public final class ProfileTest {
             check(copy.placementReady() && copy.save() && new Profile(file).placementReady());
             copy.toggle(BURST);
             check(!copy.placementReady());
+            copy.allCombos();
+            check(copy.allCombosReady() && copy.enabled.size() == 28 && copy.enabled.contains(BLAST));
+            check(copy.save() && new Profile(file).allCombosReady());
+            copy.toggle(BUTTERFLY);
+            check(!copy.allCombosReady());
             copy.allOff();
             check(copy.enabled.isEmpty() && !copy.auto && !copy.combo && copy.selected == null);
             check(copy.save());

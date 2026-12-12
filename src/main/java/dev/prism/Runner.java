@@ -42,6 +42,8 @@ final class Runner {
     private int stalled, cooldown;
     private boolean walking, primed, targetTotem, startedSprint;
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
+    // Per-lock history is separate from item/action cooldowns, which survive retargeting.
+    private final EnumMap<Move, Integer> attempts = new EnumMap<>(Move.class);
     private int ticks;
 
     boolean automatic() {
@@ -75,7 +77,8 @@ final class Runner {
             Loadout kit = new Loadout(mc, other);
             return situation(other).best(
                 profile.enabled,
-                m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, null)
+                m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, null),
+                attempts
             );
         }
         Move candidate = lastAuto == null ? profile.selected : profile.nextAfter(lastAuto);
@@ -97,7 +100,8 @@ final class Runner {
         Move next = situation(target).follow(
             running,
             profile.enabled,
-            m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, base)
+            m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, base),
+            attempts
         );
         if (next == null) return false;
         int start = Arrays.asList(next.steps).indexOf(tap ? BASE : CRYSTAL);
@@ -106,6 +110,7 @@ final class Runner {
         used.put(running, ticks + 10);
         Prism.notify(mc, running.label + " > " + next.label);
         running = next;
+        attempts.put(next, ticks);
         index = start;
         aim = new AutoAim();
         stalled = airTicks = 0;
@@ -200,6 +205,7 @@ final class Runner {
     void shutdown() {
         reset();
         used.clear();
+        attempts.clear();
     }
 
     private static boolean totem(ItemStack s) {
@@ -290,6 +296,8 @@ final class Runner {
                 Prism.notify(mc, picked == null ? "Aim at an opponent" : "Locking  /  " + percent + "%");
                 return;
             }
+            attempts.clear();
+            lastAuto = null;
             locked = picked;
             Prism.notify(mc, "Locked  /  @ to stop");
         }
@@ -324,6 +332,7 @@ final class Runner {
                 monitor(mc);
                 return;
             }
+            attempts.put(running, ticks);
             target = locked;
             aim = new AutoAim();
             wait = profile.waitTicks();

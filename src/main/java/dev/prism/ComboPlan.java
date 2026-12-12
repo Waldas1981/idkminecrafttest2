@@ -1,5 +1,6 @@
 package dev.prism;
 
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -19,11 +20,24 @@ record ComboPlan(Stance stance, boolean close, boolean hurt, boolean popped, boo
     }
 
     Move best(Set<Move> enabled, Predicate<Move> ready) {
+        return best(enabled, ready, Map.of());
+    }
+
+    // Untried moves go first, then least recently attempted. Urgent recovery can interrupt.
+    Move best(Set<Move> enabled, Predicate<Move> ready, Map<Move, Integer> attempts) {
         Move best = null;
         int highest = 0;
+        int oldest = Integer.MAX_VALUE;
         for (Move m : enabled) {
             int score = score(m);
-            if (score > highest && ready.test(m)) {
+            if (score == 0) continue;
+            int last = switch (m) {
+                case GAP, ESCAPE, POTION, BOTH -> -1;
+                case GUARD -> hurt ? -1 : attempts.getOrDefault(m, 0);
+                default -> attempts.getOrDefault(m, 0);
+            };
+            if ((last < oldest || (last == oldest && score > highest)) && ready.test(m)) {
+                oldest = last;
                 highest = score;
                 best = m;
             }
@@ -66,11 +80,16 @@ record ComboPlan(Stance stance, boolean close, boolean hurt, boolean popped, boo
 
     // A lifted target no longer needs a second opening swing.
     Move follow(Move from, Set<Move> enabled, Predicate<Move> ready) {
+        return follow(from, enabled, ready, Map.of());
+    }
+
+    Move follow(Move from, Set<Move> enabled, Predicate<Move> ready, Map<Move, Integer> attempts) {
         if (stance != Stance.AIR || hurt || popped) return null;
         if (from == Move.W_TAP || from == Move.TOTEM_TAP) {
             return new ComboPlan(Stance.STILL, true, false, false, vulnerable, totem).best(
                 enabled,
-                m -> (m == Move.HIT_CRYSTAL || m == Move.DOUBLE || m == Move.BUTTERFLY) && ready.test(m)
+                m -> (m == Move.HIT_CRYSTAL || m == Move.DOUBLE || m == Move.BUTTERFLY) && ready.test(m),
+                attempts
             );
         }
         return from != Move.CHAIN && enabled.contains(Move.CHAIN) && ready.test(Move.CHAIN) ? Move.CHAIN : null;

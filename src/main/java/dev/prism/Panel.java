@@ -147,12 +147,13 @@ final class Panel extends Screen {
             }
         if (tab == 0) {
             int row = y + 54 + 4 * rh;
+            int third = (w - 16) / 3;
             button(
                 g,
-                "Auto Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
+                "Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
                 x + 9,
                 row,
-                cw - 4,
+                third - 4,
                 p.combo && p.auto,
                 () -> {
                     p.combo = !p.auto || !p.combo;
@@ -161,16 +162,29 @@ final class Panel extends Screen {
             );
             button(
                 g,
-                p.placementReady() ? "Auto Place ready" : "Enable Auto Place",
-                x + 9 + cw,
+                p.placementReady() ? "Auto Place ready" : "Auto Place",
+                x + 9 + third,
                 row,
-                cw - 4,
+                third - 4,
                 p.placementReady(),
                 p::autoPlace
             );
-            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) hint = mx < x + 9 + cw
-                ? "ON: pick by stance, health and items. OFF: cycle."
-                : "Enables crystal and anchor combos + auto aim";
+            button(
+                g,
+                p.allCombosReady() ? "All combos ready" : "Enable All Combos",
+                x + 9 + 2 * third,
+                row,
+                third - 4,
+                p.allCombosReady(),
+                p::allCombos
+            );
+            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
+                hint = switch ((mx - x - 9) / third) {
+                    case 0 -> "ON: rotate ready combos. OFF: fixed order.";
+                    case 1 -> "Enable crystal and anchor starters + auto aim";
+                    default -> "All 27 sequences, including pearls and digging";
+                };
+            }
         }
         boolean keys = my >= y + h - 24 && my < y + h && mx >= x + 9 && mx < x + w - 64;
         if (keys) hint = "Use: " + bindings.use() + "  /  Attack: " + bindings.attack();

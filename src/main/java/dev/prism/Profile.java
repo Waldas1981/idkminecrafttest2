@@ -81,6 +81,17 @@ final class Profile {
         auto = combo = walk = true;
     }
 
+    boolean allCombosReady() {
+        if (!placementReady()) return false;
+        for (Move move : Move.values()) if (!move.passive() && !enabled.contains(move)) return false;
+        return true;
+    }
+
+    void allCombos() {
+        autoPlace();
+        for (Move move : Move.values()) if (!move.passive()) enabled.add(move);
+    }
+
     void allOff() {
         auto = combo = walk = false;
         selected = null;

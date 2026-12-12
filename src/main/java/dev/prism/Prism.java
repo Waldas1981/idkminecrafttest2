@@ -93,7 +93,7 @@ public final class Prism implements ClientModInitializer {
                     notify(mc, conflict + " / Rebind in Controls");
                     return;
                 }
-                if (!profile.auto || profile.selected == null) notify(mc, "Enable Auto Place in Chrystal first");
+                if (!profile.auto || profile.selected == null) notify(mc, "Enable All Combos in Chrystal first");
             }
             runner.tick(mc, down, System.nanoTime());
             if (active && !runner.automatic()) rightHand.restore(mc.player);
