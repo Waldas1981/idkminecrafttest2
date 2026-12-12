@@ -27,19 +27,8 @@ final class AutoAim {
         return placementHit;
     }
 
-    static boolean teammate(Player self, Player other) {
-        return self.getTeam() != null && self.getTeam() == other.getTeam();
-    }
-
     static boolean opponent(Player self, Player other) {
-        return (
-            self != other &&
-            other.isAlive() &&
-            !other.isRemoved() &&
-            !other.isSpectator() &&
-            !other.isCreative() &&
-            !teammate(self, other)
-        );
+        return self != other && other.isAlive() && !other.isRemoved() && !other.isSpectator();
     }
 
     // Acquisition requires an actual player pick. Once locked, placement steps may look away.
@@ -61,18 +50,6 @@ final class AutoAim {
     static boolean track(LocalPlayer p, Player target) {
         var center = target.getBoundingBox().getCenter();
         return look(p, center.x, center.y, center.z);
-    }
-
-    static boolean allyNearby(Minecraft mc, BlockPos pos) {
-        if (pos == null || mc.player.getTeam() == null) return false;
-        for (Player other : mc.level.players()) {
-            if (other == mc.player || other.isSpectator() || !teammate(mc.player, other)) continue;
-            double dx = other.getX() - pos.getX() - .5;
-            double dy = other.getY() - pos.getY() - 1;
-            double dz = other.getZ() - pos.getZ() - .5;
-            if (dx * dx + dy * dy + dz * dz <= 13 * 13) return true;
-        }
-        return false;
     }
 
     private static boolean look(LocalPlayer p, double x, double y, double z) {
@@ -172,7 +149,6 @@ final class AutoAim {
             return switch (step) {
                 case HIT, TAP, WEAKNESS -> aligned && picked == target ? null : "Tracking player";
                 case BREAK -> {
-                    if (allyNearby(mc, base)) yield "Teammate near crystal";
                     yield aligned &&
                         picked instanceof EndCrystal c &&
                         c.isAlive() &&
@@ -195,7 +171,6 @@ final class AutoAim {
                 ) return "Tracking player";
             }
             case BREAK, JUMP -> {
-                if (step == Step.BREAK && allyNearby(mc, base)) return "Teammate near crystal";
                 var e = crystal(mc, base);
                 if (e == null) {
                     track(p, target);
@@ -278,7 +253,6 @@ final class AutoAim {
                 (step == Step.ANCHOR || step == Step.CHARGE || step == Step.DETONATE) &&
                 !Placement.anchorsAllowed(mc)
             ) return "Anchors disabled in Nether";
-            if (step != Step.COVER && step != Step.CONTAINER && allyNearby(mc, aim)) return "Teammate near site";
             placementHit = Placement.trace(mc, aim, top);
             if (placementHit == null || (top && !mc.level.getBlockState(aim.above()).isAir())) {
                 aim = null;

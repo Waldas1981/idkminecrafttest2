@@ -100,7 +100,7 @@ final class Loadout {
 
     private boolean base(boolean high, int extra, BlockPos reuse, int crystals, int anchors, boolean needsSword) {
         var pos = reuse != null ? reuse : AutoAim.site(mc, target, high, false, false);
-        if (pos == null || AutoAim.allyNearby(mc, pos)) return false;
+        if (pos == null) return false;
         var block = mc.level.getBlockState(pos).getBlock();
         boolean existing = block == Blocks.OBSIDIAN || block == Blocks.BEDROCK;
         if (reuse != null && !existing) return false;
@@ -109,7 +109,7 @@ final class Loadout {
 
     private boolean anchor(int n) {
         var pos = AutoAim.site(mc, target, false, true, false);
-        if (pos == null || AutoAim.allyNearby(mc, pos)) return false;
+        if (pos == null) return false;
         var state = mc.level.getBlockState(pos);
         boolean existing = state.getBlock() == Blocks.RESPAWN_ANCHOR;
         boolean charged = existing && state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) > 0;
