@@ -46,7 +46,7 @@ final class AutoAim {
         return best;
     }
 
-    private static boolean allyNearby(Minecraft mc, BlockPos pos) {
+    static boolean allyNearby(Minecraft mc, BlockPos pos) {
         if (pos == null || mc.player.getTeam() == null) return false;
         for (Player other : mc.level.players()) {
             if (other == mc.player || other.isSpectator() || !teammate(mc.player, other)) continue;
@@ -65,7 +65,7 @@ final class AutoAim {
         p.setXRot((float) Math.toDegrees(Math.atan2(p.getEyeY() - y, Math.hypot(dx, dz))));
     }
 
-    private static BlockPos site(Minecraft mc, Player target, boolean high, boolean anchor, boolean cover) {
+    static BlockPos site(Minecraft mc, Player target, boolean high, boolean anchor, boolean cover) {
         var p = mc.player;
         var center = target.blockPosition();
         BlockPos best = null;

@@ -9,7 +9,8 @@ final class Profile {
 
     final EnumSet<Move> enabled = EnumSet.noneOf(Move.class);
     Move selected;
-    boolean auto = true;
+    boolean auto = true,
+        combo = true;
     int delay = 1,
         variation = 1;
     private final Path file;
@@ -21,6 +22,7 @@ final class Profile {
         try (var in = Files.newInputStream(file)) {
             props.load(in);
             auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
+            combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
             delay = read(props, "delay", 1, 10);
             variation = read(props, "variation", 0, 5);
             for (Move m : Move.values()) {
@@ -56,6 +58,12 @@ final class Profile {
         }
     }
 
+    void starters() {
+        enabled.addAll(EnumSet.of(Move.HIT_CRYSTAL, Move.DOUBLE, Move.CHAIN, Move.W_TAP, Move.LEDGING));
+        if (selected == null) selected = Move.HIT_CRYSTAL;
+        auto = combo = true;
+    }
+
     void cycle() {
         selected = nextAfter(selected);
     }
@@ -74,6 +82,7 @@ final class Profile {
 
     boolean save() {
         Properties props = new Properties();
+        props.setProperty("combo", Boolean.toString(combo));
         props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);

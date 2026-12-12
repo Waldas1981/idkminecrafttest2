@@ -1,7 +1,11 @@
 package dev.prism;
 
+import static dev.prism.ComboPlan.Stance.*;
+import static dev.prism.Move.*;
+
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.EnumSet;
 
 public final class ProfileTest {
 
@@ -9,10 +13,41 @@ public final class ProfileTest {
         if (!condition) throw new AssertionError();
     }
 
+    private static void comboTests() {
+        check(ComboPlan.stance(true, 0, .01, .01) == STILL);
+        check(ComboPlan.stance(true, 0, 0, .2) == MOVING);
+        check(ComboPlan.stance(false, 1, 0, 0) == ComboPlan.Stance.AIR);
+        check(ComboPlan.stance(true, 1, 0, 0) == LEDGE);
+        var enabled = EnumSet.of(W_TAP, HIT_CRYSTAL, DOUBLE, LEDGING, CHAIN, GAP, ESCAPE);
+        var still = new ComboPlan(STILL, true, false, false, false, false);
+        var moving = new ComboPlan(MOVING, true, false, false, false, false);
+        var vulnerable = new ComboPlan(STILL, true, false, false, true, false);
+        var high = new ComboPlan(LEDGE, true, false, false, false, false);
+        var airborne = new ComboPlan(ComboPlan.Stance.AIR, true, false, false, false, false);
+        var critical = new ComboPlan(ComboPlan.Stance.AIR, true, true, false, false, false);
+        check(still.best(enabled, m -> true) == HIT_CRYSTAL);
+        check(still.best(enabled, m -> m == W_TAP) == W_TAP);
+        check(still.best(enabled, m -> false) == null);
+        check(moving.best(enabled, m -> true) == W_TAP);
+        check(vulnerable.best(enabled, m -> true) == DOUBLE);
+        check(high.best(enabled, m -> true) == LEDGING);
+        check(airborne.best(enabled, m -> true) == CHAIN);
+        check(critical.best(enabled, m -> true) == ESCAPE);
+        check(critical.best(enabled, m -> m != ESCAPE) == GAP);
+        check(critical.follow(W_TAP, enabled, m -> true) == null);
+        check(still.follow(W_TAP, enabled, m -> true) == null);
+        check(airborne.follow(W_TAP, enabled, m -> true) == HIT_CRYSTAL);
+        check(airborne.follow(HIT_CRYSTAL, enabled, m -> true) == CHAIN);
+        check(airborne.follow(CHAIN, enabled, m -> true) == null);
+        enabled.remove(CHAIN);
+        check(airborne.follow(DOUBLE, enabled, m -> true) == null);
+    }
+
     public static void main(String[] args) throws Exception {
         var dir = Files.createTempDirectory("prism-test");
         var file = dir.resolve("profile.properties");
         try {
+            comboTests();
             Profile p = new Profile(file);
             check(p.enabled.isEmpty() && p.selected == null && p.auto);
             int[] counts = new int[4];
@@ -39,10 +74,11 @@ public final class ProfileTest {
             p.delay = 4;
             check(p.waitTicks() == 4 && p.save());
             check(new Profile(file).auto);
+            p.combo = false;
             p.auto = false;
             check(p.save());
             Profile copy = new Profile(file);
-            check(!copy.auto);
+            check(!copy.auto && !copy.combo);
             check(copy.enabled.equals(p.enabled) && copy.selected == p.selected && copy.waitTicks() == 4);
             Files.writeString(file, "delay=-1\nvariation=999\nBLAST=true\nselected=BLAST\n");
             copy = new Profile(file);
@@ -52,7 +88,14 @@ public final class ProfileTest {
                 int t = copy.waitTicks();
                 check(t >= 1 && t <= 6);
             }
-            System.out.println("Profile tests passed");
+            copy.starters();
+            check(
+                copy.auto &&
+                    copy.combo &&
+                    copy.enabled.containsAll(EnumSet.of(W_TAP, HIT_CRYSTAL, DOUBLE, LEDGING, CHAIN, BLAST))
+            );
+            check(copy.selected == Move.HIT_CRYSTAL);
+            System.out.println("Profile and combo tests passed");
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);

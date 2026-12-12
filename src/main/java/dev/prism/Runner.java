@@ -11,13 +11,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -50,13 +48,62 @@ final class Runner {
         stop();
     }
 
-    private Move choose() {
+    private ComboPlan situation(Player other) {
+        return new ComboPlan(
+            ComboPlan.stance(
+                other.onGround(),
+                other.getY() - owner.getY(),
+                other.getX() - other.xo,
+                other.getZ() - other.zo
+            ),
+            owner.distanceToSqr(other) <= 3.3 * 3.3,
+            owner.getHealth() <= owner.getMaxHealth() / 2,
+            popWindow > 0,
+            other.getHealth() <= 14,
+            holdingTotem(other)
+        );
+    }
+
+    private Move choose(Minecraft mc, Player other) {
+        if (profile.combo) {
+            Loadout kit = new Loadout(mc, other);
+            return situation(other).best(
+                profile.enabled,
+                m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, null)
+            );
+        }
         Move candidate = lastAuto == null ? profile.selected : profile.nextAfter(lastAuto);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
             if (used.getOrDefault(candidate, 0) <= ticks) return candidate;
             candidate = profile.nextAfter(candidate);
         }
         return null;
+    }
+
+    // Reuse an observed lift or the last base, without restarting the opener or retargeting.
+    private boolean link(Minecraft mc) {
+        if (!automatic() || !profile.combo || target.onGround()) return false;
+        boolean tap = running == W_TAP || running == TOTEM_TAP;
+        if (
+            !tap && (running == CHAIN || running.steps[running.steps.length - 1] != BREAK || base == null)
+        ) return false;
+        Loadout kit = new Loadout(mc, target);
+        Move next = situation(target).follow(
+            running,
+            profile.enabled,
+            m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, base)
+        );
+        if (next == null) return false;
+        int start = Arrays.asList(next.steps).indexOf(tap ? BASE : CRYSTAL);
+        if (start < 0) return false;
+        release();
+        used.put(running, ticks + 10);
+        Prism.notify(mc, running.label + " > " + next.label);
+        running = next;
+        index = start;
+        aim = new AutoAim();
+        stalled = airTicks = 0;
+        return true;
     }
 
     private static boolean holdingTotem(Player player) {
@@ -185,7 +232,8 @@ final class Runner {
             else if (!owner.isUsingItem()) {
                 Player nearby = AutoAim.find(mc, null);
                 if (nearby != null) {
-                    running = choose();
+                    running = choose(mc, nearby);
+                    if (running == null) cooldown = 2;
                     if (running != null) {
                         target = nearby;
                         targetTotem = holdingTotem(target);
@@ -208,6 +256,8 @@ final class Runner {
             return;
         }
         if (wait > 0 && --wait > 0) return;
+        boolean transition = index == m.steps.length || m.steps[index] == BACK || m.steps[index] == FORWARD;
+        if (transition && link(mc)) m = running;
         if (index == m.steps.length) {
             release();
             if (automatic()) {
@@ -223,6 +273,7 @@ final class Runner {
             if (target == null || target.onGround()) {
                 if (++airTicks > 10) {
                     index = m.steps.length;
+                    if (automatic() && profile.combo) used.put(m, ticks + 20);
                     Prism.notify(mc, "No lift - retry");
                 } else Prism.notify(mc, "Waiting for lift");
                 return;
@@ -244,6 +295,7 @@ final class Runner {
         if (prompt == null) prompt = perform(mc, m, step, confirm);
         if (prompt != null) {
             if (automatic() && ++stalled >= (step == DIG ? 80 : step == WAIT_POP ? 40 : 18)) {
+                if (profile.combo) used.put(m, ticks + 30);
                 finishAuto();
                 return;
             }
@@ -283,20 +335,6 @@ final class Runner {
         });
     }
 
-    private boolean potion(boolean turtle) {
-        return select(s -> {
-            if (s.getItem() != (turtle ? Items.POTION : Items.SPLASH_POTION)) return false;
-            var c = s.get(DataComponents.POTION_CONTENTS);
-            if (c == null) return false;
-            var type = c.potion().orElse(null);
-            return turtle
-                ? type == Potions.TURTLE_MASTER ||
-                type == Potions.STRONG_TURTLE_MASTER ||
-                type == Potions.LONG_TURTLE_MASTER
-                : type == Potions.WEAKNESS || type == Potions.LONG_WEAKNESS;
-        });
-    }
-
     // null advances the sequence; otherwise wait for the indicated aim, item or state.
     private String perform(Minecraft mc, Move move, Step step, boolean confirm) {
         var p = mc.player;
@@ -316,18 +354,7 @@ final class Runner {
                     !AutoAim.opponent(p, other) ||
                     (target != null && other != target)
                 ) return "Aim at opponent";
-                if (
-                    step == HIT &&
-                    !select(
-                        Items.NETHERITE_SWORD,
-                        Items.DIAMOND_SWORD,
-                        Items.IRON_SWORD,
-                        Items.STONE_SWORD,
-                        Items.GOLDEN_SWORD,
-                        Items.WOODEN_SWORD,
-                        Items.COPPER_SWORD
-                    )
-                ) return "Need sword";
+                if (step == HIT && !select(Loadout::sword)) return "Need sword";
                 if (step == TAP && !select(Items.TOTEM_OF_UNDYING)) return "Need totem";
                 if (p.getAttackStrengthScale(0.5f) < 0.9f) return "Recovering";
                 p.setSprinting(true);
@@ -450,13 +477,13 @@ final class Runner {
                 if (
                     step == APPLE && !select(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
                 ) return "Need apple";
-                if (step == TURTLE && !potion(true)) return "Need Turtle Master";
+                if (step == TURTLE && !select(s -> Loadout.potion(s, true))) return "Need Turtle Master";
                 clicks.prism$use();
                 press(mc.options.keyUse);
                 return null;
             }
             case WEAKNESS -> {
-                if (!potion(false)) return "Need splash Weakness";
+                if (!select(s -> Loadout.potion(s, false))) return "Need splash Weakness";
             }
             case RESET -> {
                 return popWindow > 0 || p.getHealth() <= p.getMaxHealth() / 2 ? null : "Health above half";

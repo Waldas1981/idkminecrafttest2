@@ -124,7 +124,9 @@ final class Panel extends Screen {
             rh = (h - 122) / 5,
             n = 0;
         String hint = p.auto
-            ? "Auto: nearby opponents   /   C: manual override"
+            ? (p.combo
+                    ? "Auto Combo: adaptive   /   C: manual override"
+                    : "Auto: cycle moves   /   C: manual override")
             : "C  Hold to run     /     V  Cycle enabled moves";
         for (Move m : Move.values())
             if (m.section == tab) {
@@ -142,11 +144,30 @@ final class Panel extends Screen {
                 box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
                 box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
             }
+        if (tab == 0) {
+            int row = y + 54 + 4 * rh;
+            button(
+                g,
+                "Auto Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
+                x + 9,
+                row,
+                cw - 4,
+                p.combo && p.auto,
+                () -> {
+                    p.combo = !p.auto || !p.combo;
+                    p.auto = true;
+                }
+            );
+            button(g, "Enable starters", x + 9 + cw, row, cw - 4, false, p::starters);
+            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) hint = mx < x + 9 + cw
+                ? "ON: pick by stance, health and items. OFF: cycle."
+                : "Adds Hitcrystal, D-tap, Chain, W-tap and Ledge";
+        }
         text(g, saved ? hint : "Could not save config", x + 12, y + h - 63, saved ? LILAC : 0xffff8877);
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);
         timing(g, x + 9, y + h - 43, cw - 4, false);
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
-        text(g, "Active: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
+        text(g, "Manual: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
         button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
             p.auto = false;
             p.enabled.clear();
