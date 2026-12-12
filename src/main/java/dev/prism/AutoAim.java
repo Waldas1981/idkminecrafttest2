@@ -13,6 +13,12 @@ import net.minecraft.world.phys.HitResult;
 /** Rotate the actual view and then wait for the client's next pick. Never replace hitResult. */
 final class AutoAim {
 
+    private final boolean hitbox;
+
+    AutoAim(boolean hitbox) {
+        this.hitbox = hitbox;
+    }
+
     private BlockPos aim, plannedAround;
     private Step previous;
     private BlockHitResult placementHit;
@@ -53,7 +59,8 @@ final class AutoAim {
     }
 
     static boolean track(LocalPlayer p, Player target) {
-        return look(p, target.getX(), target.getY() + 1, target.getZ());
+        var center = target.getBoundingBox().getCenter();
+        return look(p, center.x, center.y, center.z);
     }
 
     static boolean allyNearby(Minecraft mc, BlockPos pos) {
@@ -120,12 +127,21 @@ final class AutoAim {
 
     // During world latency, aim at the expected result, not the old interaction face.
     void watch(Minecraft mc, Player target, Placement pending) {
+        if (hitbox) {
+            track(mc.player, target);
+            return;
+        }
         var pos = pending.pos();
         switch (pending.step()) {
             case CRYSTAL, BREAK -> look(mc.player, pos.getX() + .5, pos.getY() + 1.45, pos.getZ() + .5);
             case BASE, ANCHOR, CHARGE -> look(mc.player, pos.getX() + .5, pos.getY() + .99, pos.getZ() + .5);
             default -> track(mc.player, target);
         }
+    }
+
+    boolean facePlacement(LocalPlayer player) {
+        var point = placementHit.getLocation();
+        return look(player, point.x, point.y, point.z);
     }
 
     private static EndCrystal crystal(Minecraft mc, BlockPos base) {
@@ -149,6 +165,26 @@ final class AutoAim {
             previous = step;
             plannedAround = null;
             aim = null;
+        }
+        if (hitbox && !Placement.handles(step)) {
+            boolean aligned = track(p, target);
+            var picked = mc.hitResult instanceof EntityHitResult hit ? hit.getEntity() : null;
+            return switch (step) {
+                case HIT, TAP, WEAKNESS -> aligned && picked == target ? null : "Tracking player";
+                case BREAK -> {
+                    if (allyNearby(mc, base)) yield "Teammate near crystal";
+                    yield aligned &&
+                        picked instanceof EndCrystal c &&
+                        c.isAlive() &&
+                        !c.isRemoved() &&
+                        c.blockPosition().below().equals(base)
+                        ? null
+                        : "Waiting for crystal on target";
+                }
+                case JUMP -> aligned && picked instanceof EndCrystal ? null : "Waiting for crystal on target";
+                case DIG, AIM_LOW, PEARL, EXTINGUISH -> "Hitbox lock active";
+                default -> null;
+            };
         }
         switch (step) {
             case BACK, FORWARD, WAIT_AIR, WAIT_POP -> track(p, target);
@@ -216,7 +252,7 @@ final class AutoAim {
                     );
                 }
                 if (aim == null) {
-                    track(p, target);
+                    if (!hitbox) track(p, target);
                     return "No usable surface";
                 }
             }
@@ -248,8 +284,8 @@ final class AutoAim {
                 aim = null;
                 return "Finding clear face";
             }
-            var point = placementHit.getLocation();
-            if (!look(p, point.x, point.y, point.z)) return "Turning to placement";
+            // Strict lock defers the turn until the runner verifies the held block.
+            if (!hitbox && !facePlacement(p)) return "Turning to placement";
             return null;
         }
         if (aim != null) {

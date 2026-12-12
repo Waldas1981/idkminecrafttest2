@@ -40,7 +40,7 @@ final class Runner {
     private Placement pending;
     private int pendingUntil;
     private int stalled, cooldown;
-    private boolean walking, primed, targetTotem, startedSprint;
+    private boolean walking, primed, targetTotem, startedSprint, turningForBlock;
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
     // Per-lock history is separate from item/action cooldowns, which survive retargeting.
     private final EnumMap<Move, Integer> attempts = new EnumMap<>(Move.class);
@@ -77,13 +77,13 @@ final class Runner {
             Loadout kit = new Loadout(mc, other);
             return situation(other).best(
                 profile.enabled,
-                m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, null),
+                m -> profile.canTrack(m) && used.getOrDefault(m, 0) <= ticks && kit.ready(m, null),
                 attempts
             );
         }
         Move candidate = lastAuto == null ? profile.selected : profile.nextAfter(lastAuto);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
-            if (used.getOrDefault(candidate, 0) <= ticks) return candidate;
+            if (profile.canTrack(candidate) && used.getOrDefault(candidate, 0) <= ticks) return candidate;
             candidate = profile.nextAfter(candidate);
         }
         return null;
@@ -100,7 +100,7 @@ final class Runner {
         Move next = situation(target).follow(
             running,
             profile.enabled,
-            m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m, base),
+            m -> profile.canTrack(m) && used.getOrDefault(m, 0) <= ticks && kit.ready(m, base),
             attempts
         );
         if (next == null) return false;
@@ -112,7 +112,7 @@ final class Runner {
         running = next;
         attempts.put(next, ticks);
         index = start;
-        aim = new AutoAim();
+        aim = new AutoAim(profile.hitbox);
         stalled = airTicks = 0;
         return true;
     }
@@ -334,14 +334,14 @@ final class Runner {
             }
             attempts.put(running, ticks);
             target = locked;
-            aim = new AutoAim();
+            aim = new AutoAim(profile.hitbox);
             wait = profile.waitTicks();
         }
         if (holdingTotem(target)) targetTotem = true;
         Move m = running;
         if (index == m.steps.length && (m == GAP || m == POTION || m == GUARD)) {
+            AutoAim.track(owner, locked);
             if (owner.isUsingItem() && (m != GUARD || ++stalled < 40)) {
-                AutoAim.track(owner, locked);
                 return;
             }
             finishAuto();
@@ -352,6 +352,7 @@ final class Runner {
         if (pending != null) {
             if (!pending.confirmed(mc)) {
                 if (ticks >= pendingUntil) {
+                    AutoAim.track(owner, locked);
                     Prism.notify(mc, "World change not confirmed - replanning");
                     used.put(m, ticks + 20);
                     finishAuto();
@@ -361,8 +362,10 @@ final class Runner {
             pending = null;
         }
         if (delaying) {
-            if (index == m.steps.length) AutoAim.track(owner, target);
-            else {
+            if (profile.hitbox || index == m.steps.length) {
+                AutoAim.track(owner, target);
+                if (index < m.steps.length && (m.steps[index] == HIT || m.steps[index] == TAP)) approach(mc);
+            } else {
                 Step next = m.steps[index];
                 // Preview only: no slot changes, interactions or sequence advancement.
                 aim.prepare(mc, target, m, next, base, anchor);
@@ -373,6 +376,7 @@ final class Runner {
         boolean transition = index == m.steps.length || m.steps[index] == BACK || m.steps[index] == FORWARD;
         if (transition && link(mc)) m = running;
         if (index == m.steps.length) {
+            AutoAim.track(owner, target);
             finishAuto();
             return;
         }
@@ -405,6 +409,7 @@ final class Runner {
             index = m.steps.length;
             return;
         }
+        turningForBlock = false;
         String prompt = aim.prepare(mc, target, m, step, base, anchor);
         if (step == HIT || step == TAP) {
             if (approach(mc)) prompt = "Closing distance";
@@ -414,6 +419,7 @@ final class Runner {
         }
         if (step == DIG && prompt != null) release();
         if (prompt == null) prompt = perform(mc, m, step);
+        if (profile.hitbox && Placement.handles(step) && !turningForBlock) AutoAim.track(owner, locked);
         if (prompt != null) {
             if (
                 automatic() &&
@@ -557,7 +563,6 @@ final class Runner {
                     return null;
                 }
                 if (!material(mc, Items.OBSIDIAN)) return "Need obsidian";
-                base = pos.relative(block.getDirection());
             }
             case CRYSTAL -> {
                 if (!support || !pos.equals(base)) return "Aim at base";
@@ -584,7 +589,6 @@ final class Runner {
                     return null;
                 }
                 if (!material(mc, Items.RESPAWN_ANCHOR)) return "Need anchor";
-                anchor = pos.relative(block.getDirection());
             }
             case CHARGE, DETONATE -> {
                 if (kind != Blocks.RESPAWN_ANCHOR || !pos.equals(anchor)) return "Aim at anchor";
@@ -675,17 +679,21 @@ final class Runner {
             default -> throw new IllegalStateException(step.name());
         }
         if (placing) {
-            var destination = switch (step) {
-                case BASE -> base;
-                case ANCHOR -> anchor;
-                case COVER, CONTAINER -> pos.relative(block.getDirection());
-                default -> pos;
-            };
+            boolean newBlock = step == BASE || step == ANCHOR || step == COVER || step == CONTAINER;
+            var destination = newBlock ? pos.relative(block.getDirection()) : pos;
+            // Only a new block can borrow the camera. Reuse, charge and crystal steps
+            // keep tracking the opponent and use the already validated block face.
+            if (profile.hitbox && newBlock) {
+                turningForBlock = true;
+                if (!aim.facePlacement(p)) return "Turning to placement";
+            }
             if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, block).consumesAction()) {
                 used.put(move, ticks + 15);
                 finishAuto();
                 return "Placement refused - replanning";
             }
+            if (step == BASE) base = destination;
+            if (step == ANCHOR) anchor = destination;
             awaitChange(step, destination);
         } else clicks.prism$use();
         return null;

@@ -129,6 +129,13 @@ public final class ProfileTest {
             holdTests();
             Profile p = new Profile(file);
             check(p.enabled.isEmpty() && p.selected == null && p.auto);
+            check(p.hitbox && p.canTrack(HIT_CRYSTAL) && p.canTrack(BURST));
+            for (Move move : Move.values()) {
+                check(p.canTrack(move) == !EnumSet.of(FLASH, ESCAPE, DIG_DOWN, FIGHT).contains(move));
+            }
+            p.hitbox = false;
+            check(p.save() && !new Profile(file).hitbox && p.canTrack(ESCAPE));
+            p.hitbox = true;
             int[] counts = new int[4];
             for (Move move : Move.values()) {
                 counts[move.section]++;
@@ -161,7 +168,7 @@ public final class ProfileTest {
             check(copy.enabled.equals(p.enabled) && copy.selected == p.selected && copy.waitTicks() == 4);
             Files.writeString(file, "delay=-1\nvariation=999\nBLAST=true\nselected=BLAST\n");
             copy = new Profile(file);
-            check(!copy.auto && copy.nextAfter(null) == null);
+            check(!copy.auto && copy.hitbox && copy.nextAfter(null) == null);
             check(copy.selected == null && copy.delay == 1 && copy.variation == 5);
             for (int i = 0; i < 2000; i++) {
                 int t = copy.waitTicks();

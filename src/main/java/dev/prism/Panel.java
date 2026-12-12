@@ -136,7 +136,7 @@ final class Panel extends Screen {
                 n++;
                 boolean hot = area(a, b, cw - 4, rh - 3, () -> p.toggle(m)),
                     on = p.enabled.contains(m);
-                if (hot) hint = m.hint;
+                if (hot) hint = p.canTrack(m) ? m.hint : "Paused by Hitbox lock (Utility)";
                 box(g, a, b, cw - 4, rh - 3, hot ? 0xff343856 : on ? 0xff1a363d : 0xff1c2133);
                 int mid = b + (rh - 3) / 2;
                 if (!p.combo && p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
@@ -145,6 +145,14 @@ final class Panel extends Screen {
                 box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
                 box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
             }
+        if (tab == 1) {
+            int row = y + 54 + 4 * rh;
+            button(g, "Hitbox lock: " + (p.hitbox ? "ON" : "OFF"), x + 9, row, cw - 4, p.hitbox, () ->
+                p.hitbox = !p.hitbox
+            );
+            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + cw + 5) hint =
+                "Track player except when placing a block";
+        }
         if (tab == 0) {
             int row = y + 54 + 4 * rh;
             int third = (w - 16) / 3;
@@ -182,7 +190,9 @@ final class Panel extends Screen {
                 hint = switch ((mx - x - 9) / third) {
                     case 0 -> "ON: rotate ready combos. OFF: fixed order.";
                     case 1 -> "Enable crystal and anchor starters + auto aim";
-                    default -> "All 27 sequences, including pearls and digging";
+                    default -> p.hitbox
+                        ? "Enable all; hitbox lock skips off-target moves"
+                        : "All 27 sequences, including pearls and digging";
                 };
             }
         }

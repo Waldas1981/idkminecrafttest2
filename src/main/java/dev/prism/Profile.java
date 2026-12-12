@@ -9,6 +9,7 @@ final class Profile {
 
     final EnumSet<Move> enabled = EnumSet.noneOf(Move.class);
     Move selected;
+    boolean hitbox = true;
     boolean auto = true,
         walk = true,
         combo = true;
@@ -22,6 +23,7 @@ final class Profile {
         Properties props = new Properties();
         try (var in = Files.newInputStream(file)) {
             props.load(in);
+            hitbox = Boolean.parseBoolean(props.getProperty("hitbox", "true"));
             auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
             walk = Boolean.parseBoolean(props.getProperty("walk", "true"));
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
@@ -92,6 +94,16 @@ final class Profile {
         for (Move move : Move.values()) if (!move.passive()) enabled.add(move);
     }
 
+    boolean canTrack(Move move) {
+        return (
+            !hitbox ||
+            switch (move) {
+                case DIG_DOWN, FLASH, ESCAPE, FIGHT -> false;
+                default -> true;
+            }
+        );
+    }
+
     void allOff() {
         auto = combo = walk = false;
         selected = null;
@@ -118,6 +130,7 @@ final class Profile {
         Properties props = new Properties();
         props.setProperty("walk", Boolean.toString(walk));
         props.setProperty("combo", Boolean.toString(combo));
+        props.setProperty("hitbox", Boolean.toString(hitbox));
         props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);
