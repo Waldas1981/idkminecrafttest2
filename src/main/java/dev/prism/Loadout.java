@@ -18,7 +18,7 @@ final class Loadout {
     private final Minecraft mc;
     private final Player target;
     private final Map<Item, Integer> counts = new IdentityHashMap<>();
-    private boolean sword, turtle, weakness;
+    private boolean sword, reserveSword, turtle, weakness;
     private int free;
     private final Map<Item, Integer> reserves = new IdentityHashMap<>();
 
@@ -38,6 +38,7 @@ final class Loadout {
         }
         for (int i = 9; i < 36; i++) {
             ItemStack s = mc.player.getInventory().getItem(i);
+            if (!s.isEmpty() && sword(s)) reserveSword = true;
             if (!s.isEmpty()) reserves.merge(s.getItem(), s.getCount(), Integer::sum);
         }
     }
@@ -75,10 +76,10 @@ final class Loadout {
         return count(Items.STONE) + count(Items.DIRT) + count(Items.COBBLESTONE) > 0;
     }
 
-    private boolean supplies(int obsidian, int crystals, int anchors, int glowstone) {
+    private boolean supplies(int obsidian, int crystals, int anchors, int glowstone, boolean needsSword) {
         Item[] materials = { Items.OBSIDIAN, Items.END_CRYSTAL, Items.RESPAWN_ANCHOR, Items.GLOWSTONE };
         int[] amounts = { obsidian, crystals, anchors, glowstone };
-        int slots = free;
+        int slots = free - (needsSword && !sword ? 1 : 0);
         for (int i = 0; i < materials.length; i++) {
             int have = count(materials[i]);
             if (have >= amounts[i]) continue;
@@ -88,13 +89,13 @@ final class Loadout {
         return true;
     }
 
-    private boolean base(boolean high, int extra, BlockPos reuse, int crystals, int anchors) {
+    private boolean base(boolean high, int extra, BlockPos reuse, int crystals, int anchors, boolean needsSword) {
         var pos = reuse != null ? reuse : AutoAim.site(mc, target, high, false, false);
         if (pos == null || AutoAim.allyNearby(mc, pos)) return false;
         var block = mc.level.getBlockState(pos).getBlock();
         boolean existing = block == Blocks.OBSIDIAN || block == Blocks.BEDROCK;
         if (reuse != null && !existing) return false;
-        return supplies(extra + (existing ? 0 : 1), crystals, anchors, anchors);
+        return supplies(extra + (existing ? 0 : 1), crystals, anchors, anchors, needsSword);
     }
 
     private boolean anchor(int n) {
@@ -103,7 +104,7 @@ final class Loadout {
         var state = mc.level.getBlockState(pos);
         boolean existing = state.getBlock() == Blocks.RESPAWN_ANCHOR;
         boolean charged = existing && state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) > 0;
-        return supplies(0, 0, existing ? n - 1 : n, charged ? n - 1 : n);
+        return supplies(0, 0, existing ? n - 1 : n, charged ? n - 1 : n, false);
     }
 
     private boolean nearbyCrystal() {
@@ -114,17 +115,17 @@ final class Loadout {
 
     boolean ready(Move m, BlockPos reuse) {
         return switch (m) {
-            case HIT_CRYSTAL, DOUBLE, BUTTERFLY -> sword &&
-            base(false, m == Move.BUTTERFLY ? 1 : 0, null, m == Move.HIT_CRYSTAL ? 1 : 2, 0);
-            case LEDGING, FACE -> base(true, 0, null, 1, 0);
-            case CHAIN -> base(false, 0, reuse, 1, 0);
-            case TH3BES -> Placement.anchorsAllowed(mc) && base(true, 0, null, 1, 1);
+            case HIT_CRYSTAL, DOUBLE, BUTTERFLY -> (sword || (reserveSword && free > 0)) &&
+            base(false, m == Move.BUTTERFLY ? 1 : 0, null, m == Move.HIT_CRYSTAL ? 1 : 2, 0, true);
+            case LEDGING, FACE -> base(true, 0, null, 1, 0, false);
+            case CHAIN -> base(false, 0, reuse, 1, 0, false);
+            case TH3BES -> Placement.anchorsAllowed(mc) && base(true, 0, null, 1, 1, false);
             case SAFE -> cover() && anchor(1);
-            case RAINBOW -> anchor(1) && base(false, 0, null, 1, 1);
+            case RAINBOW -> anchor(1) && base(false, 0, null, 1, 1, false);
             case BURST -> anchor(1);
             case DOUBLE_ANCHOR -> anchor(2);
-            case AIR -> Placement.anchorsAllowed(mc) && supplies(1, 0, 1, 0);
-            case W_TAP -> sword;
+            case AIR -> Placement.anchorsAllowed(mc) && supplies(1, 0, 1, 0, false);
+            case W_TAP -> sword || (reserveSword && free > 0);
             case TOTEM_TAP -> count(Items.TOTEM_OF_UNDYING) > 0;
             case BOTH -> {
                 int available = count(Items.TOTEM_OF_UNDYING);

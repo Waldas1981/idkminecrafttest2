@@ -86,7 +86,7 @@ enum Move {
         CHARGE,
         DETONATE
     ),
-    CHAIN(0, "Chainpopping", "Repeat crystal cycles while held", BASE, CRYSTAL, BREAK),
+    CHAIN(0, "Chainpopping", "Repeat crystal cycles while locked", BASE, CRYSTAL, BREAK),
     FLASH(1, "Pearl Flashing", "Look down to throw a pearl at your feet", AIM_LOW, PEARL),
     TOP(1, "Topblocking", "Cover the top face of targeted obsidian", COVER),
     BLOCK(1, "Blocking Off", "Place obsidian and cover its top", BASE, COVER),
@@ -100,7 +100,7 @@ enum Move {
     TH3BES(
         2,
         "Th3bes Anchor",
-        "Ledge > crystal > confirm pop with V > anchor",
+        "Ledge > crystal > watch for pop > anchor",
         LEDGE,
         BASE,
         CRYSTAL,
@@ -117,10 +117,10 @@ enum Move {
     BLAST(3, "Blast Protection IV", "Monitor: check equipped leggings", ARMOR),
     UNDYING(3, "Totem of Undying", "Auto: swap a totem into your offhand", OFFHAND),
     DIG_DOWN(3, "Dig down", "Look straight down; mine one block", AIM_LOW, DIG),
-    GUARD(3, "Shields", "Hold to raise a hotbar shield", SHIELD),
-    POTION(3, "Turtle Master", "Hold to drink a Turtle Master potion", TURTLE),
+    GUARD(3, "Shields", "Raise a hotbar shield", SHIELD),
+    POTION(3, "Turtle Master", "Drink a Turtle Master potion", TURTLE),
     DEBUFF(3, "Weakness", "Throw a splash potion of Weakness", WEAKNESS),
-    GAP(3, "Golden apples", "Hold to eat one golden apple", APPLE),
+    GAP(3, "Golden apples", "Eat one golden apple", APPLE),
     CHEST(3, "Containers", "Place chest or anvil on obsidian", CONTAINER),
     ESCAPE(3, "Pearl & reset", "Aim away; throw below half health or after pop", RESET, PEARL);
 

@@ -15,7 +15,7 @@ import org.lwjgl.sdl.SDLKeyboard;
 public final class Prism implements ClientModInitializer {
 
     private static Prism activeClient;
-    private KeyMapping left, right, run, next;
+    private KeyMapping left, right;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
     private final RightHand rightHand = new RightHand();
     private final Runner runner = new Runner(profile);
@@ -24,8 +24,6 @@ public final class Prism implements ClientModInitializer {
         var group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("prism", "controls"));
         left = key("left", KEY_LBRACKET, group);
         right = key("right", KEY_RBRACKET, group);
-        run = key("run", KEY_C, group);
-        next = key("next", KEY_V, group);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         activeClient = this;
     }
@@ -43,7 +41,7 @@ public final class Prism implements ClientModInitializer {
         Prism client = activeClient;
         if (client == null || mc.player == null) return false;
         Profile p = client.profile;
-        if (!p.auto && !p.combo && p.enabled.isEmpty() && !client.rightHand.busy()) return false;
+        if (!p.auto && !p.walk && !p.combo && p.enabled.isEmpty() && !client.rightHand.busy()) return false;
         p.allOff();
         client.runner.shutdown();
         client.rightHand.cancel(mc);
@@ -54,10 +52,6 @@ public final class Prism implements ClientModInitializer {
 
     private void tick(Minecraft mc) {
         boolean menu = left.consumeClick() | right.consumeClick();
-        boolean cycle = next.consumeClick();
-        while (run.consumeClick()) {
-            /* hold binding only */
-        }
         if (
             mc.player == null ||
             mc.level == null ||
@@ -82,18 +76,14 @@ public final class Prism implements ClientModInitializer {
             rightHand.clear();
             runner.reset();
             mc.gui.setScreen(new Panel(profile));
-        } else if (cycle && !run.isDown()) {
-            runner.reset();
-            profile.cycle();
-            notify(mc, profile.selected == null ? "Enable a sequence with ]" : profile.selected.label);
         } else {
             boolean active = runner.automatic();
-            if (rightHand.begin(mc, profile, run.isDown())) {
+            if (rightHand.begin(mc, profile)) {
                 runner.pauseForRefill();
                 return;
             }
-            runner.tick(mc, run.isDown(), cycle);
-            if (active && !runner.automatic() && !run.isDown()) rightHand.restore(mc.player);
+            runner.tick(mc);
+            if (active && !runner.automatic()) rightHand.restore(mc.player);
         }
     }
 }

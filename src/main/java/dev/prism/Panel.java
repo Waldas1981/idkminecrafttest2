@@ -112,6 +112,7 @@ final class Panel extends Screen {
         }
         text(g, "P R I S M", x + 29, y + 12, WHITE);
         button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 86, y + 8, 70, p.auto, () -> p.auto = !p.auto);
+        button(g, p.walk ? "Walk: ON" : "Walk: OFF", x + 159, y + 8, 57, p.walk, () -> p.walk = !p.walk);
         text(g, p.enabled.size() + " enabled", x + w - 89, y + 12, MINT);
         button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
         int tw = (w - 16) / 4;
@@ -127,7 +128,7 @@ final class Panel extends Screen {
             ? (p.combo
                     ? "Look to lock   /   Auto Combo   /   @ Stop all"
                     : "Look to lock   /   Cycle   /   @ Stop all")
-            : "C Hold     /     V Cycle     /     @ Stop all";
+            : "Auto paused    /    @ Stop all";
         for (Move m : Move.values())
             if (m.section == tab) {
                 int a = x + 9 + (n % 2) * cw,
@@ -138,7 +139,7 @@ final class Panel extends Screen {
                 if (hot) hint = m.hint;
                 box(g, a, b, cw - 4, rh - 3, hot ? 0xff343856 : on ? 0xff1a363d : 0xff1c2133);
                 int mid = b + (rh - 3) / 2;
-                if (p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
+                if (!p.combo && p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
                 text(g, m.label, a + 6, mid - 4, on ? MINT : WHITE);
                 int s = a + cw - 29;
                 box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
@@ -175,7 +176,17 @@ final class Panel extends Screen {
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);
         timing(g, x + 9, y + h - 43, cw - 4, false);
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
-        text(g, "Manual: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
+        text(
+            g,
+            !p.auto
+                ? "Auto paused"
+                : p.selected == null
+                    ? "Enable a move to start"
+                    : "Ready  /  Look at an opponent",
+            x + 12,
+            y + h - 17,
+            MINT
+        );
         button(g, "All off", x + w - 63, y + h - 21, 52, false, p::allOff);
     }
 }

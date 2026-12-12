@@ -93,7 +93,7 @@ final class RightHand {
         Prism.notify(mc, equipped ? "Right-hand totem ready" : "Totem swap cancelled");
     }
 
-    boolean begin(Minecraft mc, Profile profile, boolean fighting) {
+    boolean begin(Minecraft mc, Profile profile) {
         if (!profile.enabled.contains(Move.RETOTEM)) {
             clear();
             return false;
@@ -119,7 +119,7 @@ final class RightHand {
                     : owner.getOffhandItem().isEmpty())
         ) requested = true;
         previouslyHeld = false;
-        if (!requested || fighting || retry-- > 0) return false;
+        if (!requested || retry-- > 0) return false;
         int slot = source();
         if (slot < 0) {
             retry = 10;

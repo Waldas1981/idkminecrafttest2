@@ -37,7 +37,7 @@ final class AutoAim {
     }
 
     // Acquisition requires an actual player pick. Once locked, placement steps may look away.
-    static Player find(Minecraft mc, Player locked) {
+    static Player find(Minecraft mc, Player locked, boolean walk) {
         Player candidate = locked;
         if (candidate == null) {
             if (
@@ -47,12 +47,13 @@ final class AutoAim {
         }
         var p = mc.player;
         if (!mc.level.players().contains(candidate) || !opponent(p, candidate)) return null;
-        if (p.distanceToSqr(candidate) > 4.5 * 4.5 || !p.hasLineOfSight(candidate)) return null;
+        double range = locked != null && walk ? 7 : 4.5;
+        if (p.distanceToSqr(candidate) > range * range || !p.hasLineOfSight(candidate)) return null;
         return candidate;
     }
 
-    static void track(LocalPlayer p, Player target) {
-        look(p, target.getX(), target.getY() + 1, target.getZ());
+    static boolean track(LocalPlayer p, Player target) {
+        return look(p, target.getX(), target.getY() + 1, target.getZ());
     }
 
     static boolean allyNearby(Minecraft mc, BlockPos pos) {
@@ -67,11 +68,19 @@ final class AutoAim {
         return false;
     }
 
-    private static void look(LocalPlayer p, double x, double y, double z) {
+    private static boolean look(LocalPlayer p, double x, double y, double z) {
         double dx = x - p.getX(),
             dz = z - p.getZ();
-        p.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
-        p.setXRot((float) Math.toDegrees(Math.atan2(p.getEyeY() - y, Math.hypot(dx, dz))));
+        double yaw = dx == 0 && dz == 0 ? p.getYRot() : Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(Math.atan2(p.getEyeY() - y, Math.hypot(dx, dz)));
+        return rotate(p, yaw, pitch);
+    }
+
+    private static boolean rotate(LocalPlayer p, double yaw, double pitch) {
+        Motion.Turn turn = Motion.turn(p.getYRot(), p.getXRot(), yaw, pitch);
+        p.setYRot(turn.yaw());
+        p.setXRot(turn.pitch());
+        return turn.aligned();
     }
 
     static BlockPos site(Minecraft mc, Player target, boolean high, boolean anchor, boolean cover) {
@@ -117,7 +126,7 @@ final class AutoAim {
         switch (step) {
             case BACK, FORWARD, WAIT_POP -> track(p, target);
             case HIT, TAP, WEAKNESS -> {
-                track(p, target);
+                if (!track(p, target)) return "Turning to opponent";
                 if (
                     !(mc.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target
                 ) return "Tracking player";
@@ -127,26 +136,26 @@ final class AutoAim {
                 for (var e : mc.level.entitiesForRendering()) {
                     if (!(e instanceof EndCrystal) || !e.isAlive() || e.distanceToSqr(p) > 25) continue;
                     if (base != null && !e.blockPosition().below().equals(base)) continue;
-                    look(p, e.getX(), e.getY() + .45, e.getZ());
+                    if (!look(p, e.getX(), e.getY() + .45, e.getZ())) return "Turning to crystal";
                     return mc.hitResult instanceof EntityHitResult hit && hit.getEntity() == e
                         ? null
                         : "Tracking crystal";
                 }
                 return "Waiting for crystal";
             }
-            case AIM_LOW, DIG -> {
-                p.setXRot(90);
-                if (step == Step.DIG && aim == null) aim = p.blockPosition().below();
+            case AIM_LOW -> {
+                if (!rotate(p, p.getYRot(), 90)) return "Looking down";
+            }
+            case DIG -> {
+                if (aim == null) aim = p.blockPosition().below();
             }
             case PEARL -> {
-                if (move == Move.ESCAPE) look(
-                    p,
-                    2 * p.getX() - target.getX(),
-                    p.getEyeY() + 1,
-                    2 * p.getZ() - target.getZ()
-                );
-                else p.setXRot(90);
+                boolean aligned = move == Move.ESCAPE
+                    ? look(p, 2 * p.getX() - target.getX(), p.getEyeY() + 1, 2 * p.getZ() - target.getZ())
+                    : rotate(p, p.getYRot(), 90);
+                if (!aligned) return "Aiming pearl";
             }
+            case APPLE, TURTLE, SHIELD, OFFHAND, TOTEM, RESET -> track(p, target);
             case AIM_HIGH, LEDGE, BASE, ANCHOR, COVER, CONTAINER, EXTINGUISH -> {
                 if (aim == null) {
                     if (step == Step.ANCHOR && (move == Move.AIR || move == Move.TH3BES)) aim = base;
@@ -180,7 +189,7 @@ final class AutoAim {
             default -> {}
         }
         if (aim != null && (step == Step.AIM_HIGH || step == Step.LEDGE)) {
-            look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5);
+            if (!look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5)) return "Turning to block";
             return null;
         }
         if (aim != null && Placement.handles(step)) {
@@ -204,11 +213,11 @@ final class AutoAim {
                 return "Finding clear face";
             }
             var point = placementHit.getLocation();
-            look(p, point.x, point.y, point.z);
+            if (!look(p, point.x, point.y, point.z)) return "Turning to placement";
             return null;
         }
         if (aim != null) {
-            look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5);
+            if (!look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5)) return "Turning to block";
             if (
                 !(mc.hitResult instanceof BlockHitResult hit) ||
                 hit.getType() != HitResult.Type.BLOCK ||

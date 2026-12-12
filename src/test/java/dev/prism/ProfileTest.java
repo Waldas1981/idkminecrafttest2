@@ -13,6 +13,25 @@ public final class ProfileTest {
         if (!condition) throw new AssertionError();
     }
 
+    private static void motionTests() {
+        check(Motion.yawError(179, -179) == 2 && Motion.yawError(-179, 179) == -2);
+        var turn = Motion.turn(179, 0, -179, 0);
+        check(turn.aligned() && turn.yaw() == 181);
+        turn = Motion.turn(0, 0, 175, -120);
+        check(!turn.aligned() && turn.yaw() == 27 && turn.pitch() == -19);
+        for (int i = 0; i < 20; i++) {
+            var next = Motion.turn(turn.yaw(), turn.pitch(), 175, -120);
+            check(next.yaw() >= turn.yaw() && next.yaw() - turn.yaw() <= 27.001 && next.yaw() <= 175);
+            check(next.pitch() <= turn.pitch() && turn.pitch() - next.pitch() <= 19.001 && next.pitch() >= -90);
+            turn = next;
+        }
+        check(turn.aligned() && turn.yaw() == 175 && turn.pitch() == -90);
+        check(Motion.approach(3, false, 5));
+        check(!Motion.approach(3, false, 80));
+        check(Motion.approach(2.7, true, 0) && !Motion.approach(2.7, false, 0));
+        check(!Motion.approach(2.2, true, 0));
+    }
+
     private static void comboTests() {
         check(ComboPlan.stance(true, 0, .01, .01) == STILL);
         check(ComboPlan.stance(true, 0, 0, .2) == MOVING);
@@ -53,6 +72,7 @@ public final class ProfileTest {
         var file = dir.resolve("profile.properties");
         try {
             comboTests();
+            motionTests();
             Profile p = new Profile(file);
             check(p.enabled.isEmpty() && p.selected == null && p.auto);
             int[] counts = new int[4];
@@ -78,7 +98,7 @@ public final class ProfileTest {
             p.variation = 0;
             p.delay = 4;
             check(p.waitTicks() == 4 && p.save());
-            check(new Profile(file).auto);
+            check(new Profile(file).auto && new Profile(file).walk);
             p.combo = false;
             p.auto = false;
             check(p.save());
@@ -119,11 +139,17 @@ public final class ProfileTest {
             check(copy.enabled.isEmpty() && !copy.auto && !copy.combo && copy.selected == null);
             check(copy.save());
             Profile disabled = new Profile(file);
-            check(!disabled.auto && !disabled.combo && disabled.enabled.isEmpty() && disabled.selected == null);
+            check(
+                !disabled.auto &&
+                    !disabled.walk &&
+                    !disabled.combo &&
+                    disabled.enabled.isEmpty() &&
+                    disabled.selected == null
+            );
             check(
                 !disabled.placementReady() && disabled.delay == copy.delay && disabled.variation == copy.variation
             );
-            System.out.println("Profile, combo and shutdown persistence tests passed");
+            System.out.println("Motion, profile, combo and shutdown persistence tests passed");
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);

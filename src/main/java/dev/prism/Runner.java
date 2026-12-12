@@ -39,7 +39,7 @@ final class Runner {
     private Placement pending;
     private int pendingUntil;
     private int stalled, cooldown;
-    private boolean manual, targetTotem, startedSprint;
+    private boolean walking, primed, targetTotem, startedSprint;
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
     private int ticks;
 
@@ -138,10 +138,38 @@ final class Runner {
         }
     }
 
-    private void stop() {
-        release();
+    private void endSprint() {
         if (startedSprint) owner.setSprinting(false);
         startedSprint = false;
+    }
+
+    private void releaseMovement(Minecraft mc) {
+        // Movement pulses last one tick even if the configured action delay is longer.
+        if (pressed.remove(mc.options.keyUp)) mc.options.keyUp.setDown(false);
+        if (pressed.remove(mc.options.keyDown)) mc.options.keyDown.setDown(false);
+    }
+
+    private boolean approach(Minecraft mc) {
+        double dx = locked.getX() - owner.getX(),
+            dz = locked.getZ() - owner.getZ();
+        double heading = Math.toDegrees(Math.atan2(-dx, dz));
+        boolean advance =
+            profile.walk &&
+            !mc.options.keyDown.isDown() &&
+            Motion.approach(Math.hypot(dx, dz), walking, Motion.yawError(owner.getYRot(), heading)) &&
+            Footing.clear(mc, false);
+        walking = advance;
+        if (advance) {
+            press(mc.options.keyUp);
+            sprint();
+        } else if (!primed) endSprint();
+        return advance;
+    }
+
+    private void stop() {
+        release();
+        endSprint();
+        walking = primed = false;
         index = wait = airTicks = stalled = 0;
         aim = null;
         pending = null;
@@ -155,7 +183,6 @@ final class Runner {
         stop();
         locked = null;
         owner = null;
-        manual = false;
         lastAuto = null;
         cooldown = 0;
         hadTotem = false;
@@ -221,7 +248,7 @@ final class Runner {
         if (!notes.isEmpty()) Prism.notify(mc, String.join("  /  ", notes));
     }
 
-    void tick(Minecraft mc, boolean held, boolean confirm) {
+    void tick(Minecraft mc) {
         if (profile.enabled.isEmpty()) {
             if (owner != null) reset();
             return;
@@ -239,61 +266,69 @@ final class Runner {
             if (swapWait == 0 && !equip(mc)) swapWait = 5;
         }
         ticks++;
-        if (held != manual) {
-            locked = null;
-            stop();
-            manual = held;
-        }
-        boolean auto = !held && profile.auto && profile.selected != null && !owner.isCreative();
-        if (!auto) locked = null;
-        if (automatic() && (!auto || !profile.enabled.contains(running))) {
-            finishAuto();
-            return;
-        }
-        if (auto) {
-            if (locked != null && AutoAim.find(mc, locked) == null) {
-                locked = null;
-                finishAuto();
-                Prism.notify(mc, "Lock lost");
-                return;
-            }
-            if (locked == null && !owner.isUsingItem()) {
-                locked = AutoAim.find(mc, null);
-                if (locked != null) Prism.notify(mc, "Locked  /  @ to stop");
-            }
-            if (running != null) {
-                if (holdingTotem(target)) targetTotem = true;
-            } else if (locked != null) {
-                AutoAim.track(owner, locked);
-                if (cooldown > 0) cooldown--;
-                else if (!owner.isUsingItem()) {
-                    running = choose(mc, locked);
-                    if (running == null) cooldown = 2;
-                    else {
-                        target = locked;
-                        targetTotem = holdingTotem(target);
-                        aim = new AutoAim();
-                        wait = profile.waitTicks();
-                    }
-                }
-            }
-        }
-        Move m = held ? profile.selected : running;
-        if (m == null) {
-            stop();
+        releaseMovement(mc);
+        if (!profile.auto || profile.selected == null || owner.isCreative()) {
+            if (locked != null) reset();
             monitor(mc);
             return;
         }
+        if (running != null && !profile.enabled.contains(running)) {
+            finishAuto();
+            return;
+        }
+        if (locked != null && AutoAim.find(mc, locked, profile.walk) == null) {
+            locked = null;
+            finishAuto();
+            Prism.notify(mc, "Lock lost");
+            return;
+        }
+        if (locked == null && !owner.isUsingItem()) {
+            locked = AutoAim.find(mc, null, profile.walk);
+            if (locked != null) Prism.notify(mc, "Locked  /  @ to stop");
+        }
+        if (locked == null) {
+            monitor(mc);
+            return;
+        }
+        if (
+            running != null && owner.distanceToSqr(locked) > 4.5 * 4.5 && pending == null && !owner.isUsingItem()
+        ) {
+            finishAuto();
+        }
+        if (running == null) {
+            if (cooldown > 0) cooldown--;
+            else if (!owner.isUsingItem() && owner.distanceToSqr(locked) <= 4.5 * 4.5) {
+                running = choose(mc, locked);
+                if (running == null) cooldown = 2;
+            }
+            if (running == null) {
+                AutoAim.track(owner, locked);
+                approach(mc);
+                monitor(mc);
+                return;
+            }
+            target = locked;
+            aim = new AutoAim();
+            wait = profile.waitTicks();
+        }
+        if (holdingTotem(target)) targetTotem = true;
+        Move m = running;
         if (index == m.steps.length && (m == GAP || m == POTION || m == GUARD)) {
-            if (owner.isUsingItem() && (m != GUARD || !automatic() || ++stalled < 40)) return;
-            release();
-            if (automatic()) finishAuto();
+            if (owner.isUsingItem() && (m != GUARD || ++stalled < 40)) {
+                AutoAim.track(owner, locked);
+                return;
+            }
+            finishAuto();
             return;
         }
         if (wait > 0 && --wait > 0) {
-            if (automatic() && pending == null && index < m.steps.length) {
+            if (pending == null && index < m.steps.length) {
                 switch (m.steps[index]) {
-                    case HIT, TAP, BACK, FORWARD, WAIT_AIR, WAIT_POP -> AutoAim.track(owner, locked);
+                    case HIT, TAP -> {
+                        AutoAim.track(owner, locked);
+                        approach(mc);
+                    }
+                    case BACK, FORWARD, WAIT_AIR, WAIT_POP -> AutoAim.track(owner, locked);
                     default -> {}
                 }
             }
@@ -313,21 +348,18 @@ final class Runner {
         boolean transition = index == m.steps.length || m.steps[index] == BACK || m.steps[index] == FORWARD;
         if (transition && link(mc)) m = running;
         if (index == m.steps.length) {
-            release();
-            if (automatic()) {
-                finishAuto();
-                return;
-            }
-            if (m != CHAIN) return;
-            index = 1;
+            finishAuto();
+            return;
         }
         Step step = m.steps[index];
         if (step != DIG) release();
         if (step == WAIT_AIR) {
-            if (target == null || target.onGround()) {
+            endSprint();
+            if (target.onGround()) {
+                AutoAim.track(owner, target);
                 if (++airTicks > 10) {
                     index = m.steps.length;
-                    if (automatic() && profile.combo) used.put(m, ticks + 20);
+                    used.put(m, ticks + 20);
                     Prism.notify(mc, "No lift - retry");
                 } else Prism.notify(mc, "Waiting for lift");
                 return;
@@ -339,16 +371,29 @@ final class Runner {
             Prism.notify(mc, "Target gone");
             return;
         }
-        if (step == DIG && digAt != null && mc.level.getBlockState(digAt).isAir()) {
+        if (
+            step == DIG &&
+            digAt != null &&
+            (mc.level.getBlockState(digAt).isAir() || !digAt.equals(owner.blockPosition().below()))
+        ) {
             release();
             index = m.steps.length;
             return;
         }
-        String prompt = automatic() ? aim.prepare(mc, target, m, step, base, anchor) : null;
-        if (automatic() && step == WAIT_POP) confirm = targetTotem && !holdingTotem(target);
-        if (prompt == null) prompt = perform(mc, m, step, confirm);
+        String prompt = aim.prepare(mc, target, m, step, base, anchor);
+        if (step == HIT || step == TAP) {
+            if (approach(mc)) prompt = "Closing distance";
+        } else {
+            walking = false;
+            endSprint();
+        }
+        if (step == DIG && prompt != null) release();
+        if (prompt == null) prompt = perform(mc, m, step);
         if (prompt != null) {
-            if (automatic() && ++stalled >= (step == DIG ? 80 : step == WAIT_POP ? 40 : 18)) {
+            if (
+                automatic() &&
+                ++stalled >= (step == DIG ? 80 : step == WAIT_POP || step == HIT || step == TAP ? 40 : 22)
+            ) {
                 if (profile.combo) used.put(m, ticks + 30);
                 finishAuto();
                 return;
@@ -358,7 +403,7 @@ final class Runner {
         }
         stalled = 0;
         index++;
-        if (automatic() && index == m.steps.length) {
+        if (index == m.steps.length) {
             int interval = switch (m) {
                 case GAP, POTION, DEBUFF, FLASH, ESCAPE, DIG_DOWN -> 200;
                 case BOTH, GUARD -> 60;
@@ -368,7 +413,8 @@ final class Runner {
         }
         wait = profile.waitTicks();
         if (step == BACK) wait = Math.max(2, wait);
-        if (step == JUMP) wait = 1;
+        // Start observing lift immediately; a configured delay can exceed the airborne window.
+        if (step == JUMP || (index < m.steps.length && m.steps[index] == WAIT_AIR)) wait = 1;
         Prism.notify(mc, m.label + "  " + index + "/" + m.steps.length);
     }
 
@@ -383,15 +429,17 @@ final class Runner {
     }
 
     private boolean material(Minecraft mc, Item item) {
-        if (select(item)) return true;
+        return restock(mc, s -> s.getItem() == item);
+    }
+
+    private boolean restock(Minecraft mc, Predicate<ItemStack> matches) {
+        if (select(matches)) return true;
         if (
-            !automatic() ||
-            owner.containerMenu != owner.inventoryMenu ||
-            !owner.containerMenu.getCarried().isEmpty()
+            owner.containerMenu != owner.inventoryMenu || !owner.containerMenu.getCarried().isEmpty()
         ) return false;
         var inv = owner.getInventory();
         for (int source = 9; source < 36; source++) {
-            if (inv.getItem(source).getItem() != item) continue;
+            if (!matches.test(inv.getItem(source))) continue;
             for (int dest = 0; dest < 9; dest++) {
                 if (!inv.getItem(dest).isEmpty()) continue;
                 mc.gameMode.handleContainerInput(
@@ -401,7 +449,7 @@ final class Runner {
                     ContainerInput.SWAP,
                     owner
                 );
-                return select(item);
+                return select(matches);
             }
         }
         return false;
@@ -415,14 +463,14 @@ final class Runner {
     }
 
     // null advances the sequence; otherwise wait for the indicated aim, item or state.
-    private String perform(Minecraft mc, Move move, Step step, boolean confirm) {
+    private String perform(Minecraft mc, Move move, Step step) {
         var p = mc.player;
         var clicks = (Clicks) (Object) mc;
         var entity = mc.hitResult instanceof EntityHitResult hit ? hit.getEntity() : null;
         var block = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
             ? hit
             : null;
-        boolean placing = automatic() && Placement.handles(step);
+        boolean placing = Placement.handles(step);
         if (placing) {
             block = aim.placementHit();
             if (block == null || owner.isUsingItem()) return "Waiting for placement";
@@ -438,22 +486,35 @@ final class Runner {
                     !AutoAim.opponent(p, other) ||
                     (target != null && other != target)
                 ) return "Aim at opponent";
-                if (step == HIT && !select(Loadout::sword)) return "Need sword";
+                if (step == HIT && !restock(mc, Loadout::sword)) return "Need sword";
                 if (step == TAP && !select(Items.TOTEM_OF_UNDYING)) return "Need totem";
-                if (p.getAttackStrengthScale(0.5f) < 0.9f) return "Recovering";
+                if (p.getAttackStrengthScale(0.5f) < 0.95f) return "Recovering";
+                // Prime the sprint on the preceding tick so the server sees it before the hit.
+                if (!primed) {
+                    primed = true;
+                    if (
+                        profile.walk &&
+                        p.distanceToSqr(target) > 2.65 * 2.65 &&
+                        !mc.options.keyDown.isDown() &&
+                        Footing.clear(mc, false)
+                    ) press(mc.options.keyUp);
+                    sprint();
+                    return "Ready to strike";
+                }
+                primed = false;
                 sprint();
                 clicks.prism$attack();
                 target = other;
                 return null;
             }
             case WAIT_POP -> {
-                return confirm ? null : automatic() ? "Waiting for totem" : "Press V after pop";
+                return targetTotem && !holdingTotem(target) ? null : "Waiting for totem";
             }
             case AIM_LOW -> {
                 return p.getXRot() > 70 ? null : "Look down";
             }
             case AIM_HIGH, LEDGE -> {
-                return automatic() || (pos != null && pos.getY() >= p.getY()) ? null : "Aim at raised edge";
+                return null;
             }
             case BASE -> {
                 if (pos == null) return "Aim at base site";
@@ -533,15 +594,18 @@ final class Runner {
                 return equip(mc) ? null : "Need inventory totem";
             }
             case BACK -> {
-                if (mc.options.keyUp.isDown() && !automatic()) return "Release forward for backstep";
                 p.setSprinting(false);
                 startedSprint = false;
-                press(mc.options.keyDown);
+                if (profile.walk && !mc.options.keyUp.isDown() && Footing.clear(mc, true)) press(
+                    mc.options.keyDown
+                );
                 return null;
             }
             case FORWARD -> {
-                press(mc.options.keyUp);
-                sprint();
+                if (profile.walk && !mc.options.keyDown.isDown() && Footing.clear(mc, false)) {
+                    press(mc.options.keyUp);
+                    sprint();
+                }
                 return null;
             }
             case JUMP -> {
