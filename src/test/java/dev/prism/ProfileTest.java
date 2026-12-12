@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import org.junit.jupiter.api.Test;
 
 public final class ProfileTest {
 
@@ -14,7 +15,8 @@ public final class ProfileTest {
         if (!condition) throw new AssertionError();
     }
 
-    private static void holdTests() {
+    @Test
+    void holdTests() {
         var hold = new TargetHold<Object>();
         Object first = new Object(),
             other = new Object();
@@ -34,7 +36,8 @@ public final class ProfileTest {
         check(hold.progress(first, 186 * tick) == 0);
     }
 
-    private static void motionTests() {
+    @Test
+    void motionTests() {
         check(Motion.yawError(179, -179) == 2 && Motion.yawError(-179, 179) == -2);
         var turn = Motion.turn(179, 0, -179, 0);
         check(turn.aligned() && turn.yaw() == 181);
@@ -57,7 +60,8 @@ public final class ProfileTest {
         check(!Motion.approach(2.2, true, 0));
     }
 
-    private static void comboTests() {
+    @Test
+    void comboTests() {
         check(ComboPlan.stance(true, 0, .01, .01) == STILL);
         check(ComboPlan.stance(true, 0, 0, .2) == MOVING);
         check(ComboPlan.stance(false, 1, 0, 0) == ComboPlan.Stance.AIR);
@@ -120,13 +124,11 @@ public final class ProfileTest {
         check(airborne.follow(DOUBLE, enabled, m -> true) == null);
     }
 
-    public static void main(String[] args) throws Exception {
+    @Test
+    void profilePersistence() throws Exception {
         var dir = Files.createTempDirectory("prism-test");
         var file = dir.resolve("profile.properties");
         try {
-            comboTests();
-            motionTests();
-            holdTests();
             Profile p = new Profile(file);
             check(p.enabled.isEmpty() && p.selected == null && p.auto);
             check(p.hitbox && p.canTrack(HIT_CRYSTAL) && p.canTrack(BURST));
@@ -215,7 +217,6 @@ public final class ProfileTest {
             check(
                 !disabled.placementReady() && disabled.delay == copy.delay && disabled.variation == copy.variation
             );
-            System.out.println("Motion, profile, combo and shutdown persistence tests passed");
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(dir);

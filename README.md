@@ -1,10 +1,18 @@
 # Prism — Crystal PvP for Fabric 26.3
 
-**Experimental client preview.** The preview JAR was compiled with Java 25 against local API signatures, not the Minecraft client or the real Fabric classpath. It has not been launched in game. It may fail to load. The repository includes a Fabric Loom build for verification with the official dependencies.
+Prism is a client-side Fabric mod for Crystal PvP practice. This independent project is not an official Minecraft product or endorsed by Mojang or Microsoft. Only use automation where permitted.
 
-## Install and controls
+## Install Prism 1.0
 
-Use Minecraft Java Edition **26.3**, Java 25, Fabric Loader 0.20.1 and Fabric API 0.169.0+26.3. Put Fabric API and the Prism JAR in the instance's `mods` folder. Test in a disposable local world first. Only use automation on servers that permit it.
+1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
+2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first. The archived files under `releases/` are experimental builds made with simulated API signatures, not supported builds.
+3. Test in a private world first. Prism remembers your existing settings in `config/prism.properties`. For a fresh start, back up that file and remove it with Minecraft closed.
+
+## Quick start
+
+Open **`]` → Chrystal → Enable All Combos**, review the toggles, close the panel, then hold **`=`** on one player for three seconds. Release after lock. Press **`@`** for all off. New profiles have no moves enabled.
+
+## Controls and options
 
 * In a world, press **[** or **]** to open the panel. Press either bracket or Esc to close. The game does not pause.
 * **Hold `=` to lock:** With Auto on and a sequence enabled, keep the crosshair directly on the same visible opponent and hold **`=` for three seconds**. Releasing early, changing players or looking away resets the percentage. After lock, release `=`; moves continue automatically. A fresh press drops the old lock and begins a new selection. Losing a target never transfers the lock to another player. The opponent must be within Minecraft’s normal entity-pick reach. The lock stays with that player across placements, combos and cooldowns, even if someone else walks closer. It ends when the opponent becomes ineligible, leaves sight or moves beyond 7 blocks with Walk on (4.5 with Walk off). This is a tracking limit, not extra attack reach. Opening the panel, pausing Auto or losing focus also releases it.
@@ -34,4 +42,4 @@ Use Minecraft Java Edition **26.3**, Java 25, Fabric Loader 0.20.1 and Fabric AP
 
 ## Build and verify
 
-With a JDK 25 and network access to Gradle, Fabric and Minecraft repositories, run `./gradlew build` (`gradlew.bat build` on Windows), then `./gradlew runClient`. Output goes to `build/libs/`. `./gradlew profileTest` checks the hold timer, target changes, turn bounds, approach thresholds, the option inventory, stance classification, combo rotation, priorities, follow-up rules, selection, delay bounds and shutdown persistence. Verify opening/closing, key release, inventory swaps and individual sequences in a private test world before relying on any build.
+With a JDK 25 and network access to Gradle, Fabric and Minecraft repositories, run `./gradlew build` (`gradlew.bat build` on Windows), then `./gradlew runClient`. Output goes to `build/libs/`. `./gradlew test` checks the hold timer, target changes, turn bounds, approach thresholds, the option inventory, stance classification, combo rotation, priorities, follow-up rules, selection, delay bounds and shutdown persistence. Run `./gradlew runClientGameTest` for a singleplayer smoke test of the mixin, key registration, panel and saved shutdown state in an isolated test directory. This test does not validate PvP outcomes or server compatibility. Test your key layout, inventory and moves privately before relying on them.

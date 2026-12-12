@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Prism • Crystal PvP",
   "description": "Client-side combo selection, target tracking and inventory management for permitted Crystal PvP play.",
+  "icon": "assets/prism/icon.png",
   "authors": ["Waldas1981"],
   "contact": {
     "sources": "https://github.com/Waldas1981/idkminecrafttest2",

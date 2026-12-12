@@ -2,18 +2,20 @@ plugins { id 'net.fabricmc.fabric-loom' version '1.19.4' }
 group = 'dev.prism'
 version = '1.0.0+26.3'
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+repositories { mavenCentral() }
 dependencies {
+    testImplementation platform('org.junit:junit-bom:5.12.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     minecraft 'com.mojang:minecraft:26.3'
     implementation 'net.fabricmc:fabric-loader:0.20.1'
     implementation 'net.fabricmc.fabric-api:fabric-api:0.169.0+26.3'
 }
 
-tasks.register('profileTest', JavaExec) {
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'dev.prism.ProfileTest'
+test {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed' }
 }
-check.dependsOn profileTest
 
 processResources {
     inputs.property 'version', project.version
