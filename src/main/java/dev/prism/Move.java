@@ -111,7 +111,7 @@ enum Move {
     ),
     BOTH(2, "Double Handing", "Equip offhand and main-hand totems", OFFHAND, TOTEM),
     SAFE(2, "Safe Anchor", "Charge > aim at cover spot > return to anchor", ANCHOR, CHARGE, COVER, DETONATE),
-    RETOTEM(2, "Retoteming", "Auto: refill an empty offhand from inventory", OFFHAND),
+    RETOTEM(2, "Retoteming", "Open inventory and refill your right hand", OFFHAND),
     LOW_GROUND(3, "Low ground", "Monitor: warn at or above a targeted crystal", LOW),
     BLAST(3, "Blast Protection IV", "Monitor: check equipped leggings", ARMOR),
     UNDYING(3, "Totem of Undying", "Auto: swap a totem into your offhand", OFFHAND),

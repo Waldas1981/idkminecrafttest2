@@ -16,6 +16,7 @@ public final class Prism implements ClientModInitializer {
 
     private KeyMapping left, right, run, next;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
+    private final RightHand rightHand = new RightHand();
     private final Runner runner = new Runner(profile);
 
     public void onInitializeClient() {
@@ -45,21 +46,38 @@ public final class Prism implements ClientModInitializer {
             mc.player == null ||
             mc.level == null ||
             mc.gameMode == null ||
-            mc.gui.screen() != null ||
             !mc.player.isAlive() ||
             mc.player.isSpectator() ||
             SDLKeyboard.SDL_GetKeyboardFocus() == 0
         ) {
             runner.reset();
+            rightHand.clear();
+            return;
+        }
+        if (rightHand.busy()) {
+            rightHand.advance(mc);
+            return;
+        }
+        if (mc.gui.screen() != null) {
+            runner.reset();
             return;
         }
         if (menu) {
+            rightHand.clear();
             runner.reset();
             mc.gui.setScreen(new Panel(profile));
         } else if (cycle && !run.isDown()) {
             runner.reset();
             profile.cycle();
             notify(mc, profile.selected == null ? "Enable a sequence with ]" : profile.selected.label);
-        } else runner.tick(mc, run.isDown(), cycle);
+        } else {
+            boolean active = runner.automatic();
+            if (rightHand.begin(mc, profile, run.isDown())) {
+                runner.reset();
+                return;
+            }
+            runner.tick(mc, run.isDown(), cycle);
+            if (active && !runner.automatic() && !run.isDown()) rightHand.restore(mc.player);
+        }
     }
 }

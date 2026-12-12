@@ -9,6 +9,7 @@ final class Profile {
 
     final EnumSet<Move> enabled = EnumSet.noneOf(Move.class);
     Move selected;
+    boolean auto = true;
     int delay = 1,
         variation = 1;
     private final Path file;
@@ -19,6 +20,7 @@ final class Profile {
         Properties props = new Properties();
         try (var in = Files.newInputStream(file)) {
             props.load(in);
+            auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
             delay = read(props, "delay", 1, 10);
             variation = read(props, "variation", 0, 5);
             for (Move m : Move.values()) {
@@ -55,20 +57,24 @@ final class Profile {
     }
 
     void cycle() {
+        selected = nextAfter(selected);
+    }
+
+    Move nextAfter(Move last) {
         Move[] all = Move.values();
-        int start = selected == null ? 0 : selected.ordinal() + 1;
-        selected = null;
+        int start = last == null ? 0 : last.ordinal() + 1;
         for (int i = 0; i < all.length; i++) {
             Move m = all[(start + i) % all.length];
             if (!m.passive() && enabled.contains(m)) {
-                selected = m;
-                break;
+                return m;
             }
         }
+        return null;
     }
 
     boolean save() {
         Properties props = new Properties();
+        props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);
         for (Move m : enabled) props.setProperty(m.name(), "true");

@@ -111,7 +111,7 @@ final class Panel extends Screen {
             g.fill(x + 16 - r, y + 16 + i, x + 17 + r, y + 17 + i, i < 0 ? MINT : LILAC);
         }
         text(g, "P R I S M", x + 29, y + 12, WHITE);
-        text(g, "/  CRYSTAL PVP", x + 85, y + 12, LILAC);
+        button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 86, y + 8, 70, p.auto, () -> p.auto = !p.auto);
         text(g, p.enabled.size() + " enabled", x + w - 89, y + 12, MINT);
         button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
         int tw = (w - 16) / 4;
@@ -123,7 +123,9 @@ final class Panel extends Screen {
         int cw = (w - 16) / 2,
             rh = (h - 122) / 5,
             n = 0;
-        String hint = "C  Hold to run     /     V  Cycle enabled moves";
+        String hint = p.auto
+            ? "Auto: nearby opponents   /   C: manual override"
+            : "C  Hold to run     /     V  Cycle enabled moves";
         for (Move m : Move.values())
             if (m.section == tab) {
                 int a = x + 9 + (n % 2) * cw,
@@ -146,6 +148,7 @@ final class Panel extends Screen {
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
         text(g, "Active: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
         button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
+            p.auto = false;
             p.enabled.clear();
             p.selected = null;
         });

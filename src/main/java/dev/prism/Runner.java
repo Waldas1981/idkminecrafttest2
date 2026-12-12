@@ -33,6 +33,35 @@ final class Runner {
     private Player target;
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
+    private Move running, lastAuto;
+    private AutoAim aim;
+    private int stalled, cooldown;
+    private boolean manual, targetTotem;
+    private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
+    private int ticks;
+
+    boolean automatic() {
+        return running != null;
+    }
+
+    private void finishAuto() {
+        lastAuto = running;
+        cooldown = 4 + profile.waitTicks();
+        stop();
+    }
+
+    private Move choose() {
+        Move candidate = lastAuto == null ? profile.selected : profile.nextAfter(lastAuto);
+        for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
+            if (used.getOrDefault(candidate, 0) <= ticks) return candidate;
+            candidate = profile.nextAfter(candidate);
+        }
+        return null;
+    }
+
+    private static boolean holdingTotem(Player player) {
+        return totem(player.getOffhandItem()) || totem(player.getMainHandItem());
+    }
 
     Runner(Profile profile) {
         this.profile = profile;
@@ -52,7 +81,10 @@ final class Runner {
 
     private void stop() {
         release();
-        index = wait = airTicks = 0;
+        index = wait = airTicks = stalled = 0;
+        aim = null;
+        running = null;
+        targetTotem = false;
         target = null;
         digAt = anchor = base = null;
     }
@@ -60,6 +92,9 @@ final class Runner {
     void reset() {
         stop();
         owner = null;
+        manual = false;
+        lastAuto = null;
+        cooldown = 0;
         hadTotem = false;
         swapWait = popWindow = 0;
     }
@@ -77,6 +112,7 @@ final class Runner {
             !player.containerMenu.getCarried().isEmpty()
         ) return false;
         for (int slot = 35; slot >= 0; slot--) {
+            if (profile.enabled.contains(RETOTEM) && slot == player.getInventory().getSelectedSlot()) continue;
             if (!totem(player.getInventory().getItem(slot))) continue;
             mc.gameMode.handleContainerInput(
                 player.containerMenu.containerId,
@@ -113,7 +149,10 @@ final class Runner {
     }
 
     void tick(Minecraft mc, boolean held, boolean confirm) {
-        if (profile.enabled.isEmpty()) return;
+        if (profile.enabled.isEmpty()) {
+            if (owner != null) reset();
+            return;
+        }
         if (owner != mc.player) {
             reset();
             owner = mc.player;
@@ -123,25 +162,58 @@ final class Runner {
         var off = owner.getOffhandItem();
         if (hadTotem && off.isEmpty()) popWindow = 60;
         hadTotem = totem(off);
-        if (
-            !hadTotem &&
-            (profile.enabled.contains(UNDYING) || (off.isEmpty() && profile.enabled.contains(RETOTEM)))
-        ) {
+        if (!hadTotem && profile.enabled.contains(UNDYING)) {
             if (swapWait == 0 && !equip(mc)) swapWait = 5;
         }
-        Move m = profile.selected;
-        if (!held || m == null) {
+        ticks++;
+        if (held != manual) {
+            stop();
+            manual = held;
+        }
+        if (automatic() && (!profile.auto || owner.isCreative() || !profile.enabled.contains(running))) {
+            finishAuto();
+            return;
+        }
+        if (!held && profile.auto && profile.selected != null && !owner.isCreative()) {
+            if (running != null) {
+                if (AutoAim.find(mc, target) == null) {
+                    finishAuto();
+                    return;
+                }
+                if (holdingTotem(target)) targetTotem = true;
+            } else if (cooldown > 0) cooldown--;
+            else if (!owner.isUsingItem()) {
+                Player nearby = AutoAim.find(mc, null);
+                if (nearby != null) {
+                    running = choose();
+                    if (running != null) {
+                        target = nearby;
+                        targetTotem = holdingTotem(target);
+                        aim = new AutoAim();
+                        wait = profile.waitTicks();
+                    }
+                }
+            }
+        }
+        Move m = held ? profile.selected : running;
+        if (m == null) {
             stop();
             monitor(mc);
             return;
         }
         if (index == m.steps.length && (m == GAP || m == POTION || m == GUARD)) {
-            if (!owner.isUsingItem()) release();
+            if (owner.isUsingItem() && (m != GUARD || !automatic() || ++stalled < 40)) return;
+            release();
+            if (automatic()) finishAuto();
             return;
         }
         if (wait > 0 && --wait > 0) return;
         if (index == m.steps.length) {
             release();
+            if (automatic()) {
+                finishAuto();
+                return;
+            }
             if (m != CHAIN) return;
             index = 1;
         }
@@ -157,17 +229,37 @@ final class Runner {
             }
             step = m.steps[++index];
         }
-        if (target != null && (!target.isAlive() || target.isRemoved())) {
+        if (target != null && !AutoAim.opponent(owner, target)) {
             index = m.steps.length;
             Prism.notify(mc, "Target gone");
             return;
         }
-        String prompt = perform(mc, m, step, confirm);
+        if (step == DIG && digAt != null && mc.level.getBlockState(digAt).isAir()) {
+            release();
+            index = m.steps.length;
+            return;
+        }
+        String prompt = automatic() ? aim.prepare(mc, target, m, step, base, anchor) : null;
+        if (automatic() && step == WAIT_POP) confirm = targetTotem && !holdingTotem(target);
+        if (prompt == null) prompt = perform(mc, m, step, confirm);
         if (prompt != null) {
+            if (automatic() && ++stalled >= (step == DIG ? 80 : step == WAIT_POP ? 40 : 18)) {
+                finishAuto();
+                return;
+            }
             Prism.notify(mc, m.label + "  /  " + prompt);
             return;
         }
+        stalled = 0;
         index++;
+        if (automatic() && index == m.steps.length) {
+            int interval = switch (m) {
+                case GAP, POTION, DEBUFF, FLASH, ESCAPE, DIG_DOWN -> 200;
+                case BOTH, GUARD -> 60;
+                default -> 10;
+            };
+            used.put(m, ticks + interval);
+        }
         wait = profile.waitTicks();
         if (step == BACK) wait = Math.max(2, wait);
         if (step == JUMP) wait = 1;
@@ -220,8 +312,10 @@ final class Runner {
         switch (step) {
             case HIT, TAP -> {
                 if (
-                    !(entity instanceof Player other) || other.isSpectator() || !other.isAlive()
-                ) return "Aim at player";
+                    !(entity instanceof Player other) ||
+                    !AutoAim.opponent(p, other) ||
+                    (target != null && other != target)
+                ) return "Aim at opponent";
                 if (
                     step == HIT &&
                     !select(
@@ -242,7 +336,7 @@ final class Runner {
                 return null;
             }
             case WAIT_POP -> {
-                return confirm ? null : "Press V after pop";
+                return confirm ? null : automatic() ? "Waiting for totem" : "Press V after pop";
             }
             case AIM_LOW -> {
                 return p.getXRot() > 70 ? null : "Look down";
@@ -327,7 +421,7 @@ final class Runner {
                 return equip(mc) ? null : "Need inventory totem";
             }
             case BACK -> {
-                if (mc.options.keyUp.isDown()) return "Release forward for backstep";
+                if (mc.options.keyUp.isDown() && !automatic()) return "Release forward for backstep";
                 p.setSprinting(false);
                 press(mc.options.keyDown);
                 return null;

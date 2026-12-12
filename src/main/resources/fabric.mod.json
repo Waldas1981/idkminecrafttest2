@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "prism_crystal",
-  "version": "0.1.0-preview+26.3",
+  "version": "0.2.0-preview+26.3",
   "name": "Prism • Crystal PvP",
   "environment": "client",
   "entrypoints": {"client": ["dev.prism.Prism"]},
