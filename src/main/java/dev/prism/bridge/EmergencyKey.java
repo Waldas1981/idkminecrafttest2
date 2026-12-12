@@ -20,6 +20,7 @@ abstract class EmergencyKey {
         if (action != InputConstants.PRESS || Minecraft.getInstance().player == null) return;
         // Resolve the symbol in the current layout, not a fixed US or UK number-row key.
         int symbol = SDLKeyboard.SDL_GetKeyFromScancode(event.key(), SDLKeyboard.SDL_GetModState(), false);
+        if (symbol == '+' || event.keycode() == '+') Prism.requestLock(Minecraft.getInstance());
         if (symbol == '@' || event.keycode() == '@') {
             Minecraft mc = Minecraft.getInstance();
             boolean inGame = mc.gui.screen() == null;

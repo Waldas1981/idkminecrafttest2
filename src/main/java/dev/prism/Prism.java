@@ -16,6 +16,7 @@ public final class Prism implements ClientModInitializer {
 
     private static Prism activeClient;
     private KeyMapping left, right, target;
+    private boolean plusPressed;
     private final Profile profile = new Profile(Path.of("config", "prism.properties"));
     private final RightHand rightHand = new RightHand();
     private final Runner runner = new Runner(profile);
@@ -24,8 +25,7 @@ public final class Prism implements ClientModInitializer {
         var group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("prism", "controls"));
         left = key("left", KEY_LBRACKET, group);
         right = key("right", KEY_RBRACKET, group);
-        // New mapping ID prevents the old saved V binding from overriding equals on upgrade.
-        target = key("lock", KEY_EQUALS, group);
+        target = key("lock", org.lwjgl.sdl.SDLScancode.SDL_SCANCODE_KP_PLUS, group);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         activeClient = this;
     }
@@ -44,6 +44,7 @@ public final class Prism implements ClientModInitializer {
         if (client == null || mc.player == null) return false;
         Profile p = client.profile;
         if (!p.auto && !p.walk && !p.combo && p.enabled.isEmpty() && !client.rightHand.busy()) return false;
+        client.plusPressed = false;
         p.allOff();
         client.runner.shutdown();
         client.rightHand.cancel(mc);
@@ -52,9 +53,15 @@ public final class Prism implements ClientModInitializer {
         return true;
     }
 
+    public static void requestLock(Minecraft mc) {
+        if (activeClient != null && mc.gui.screen() == null && mc.player != null) activeClient.plusPressed = true;
+    }
+
     private void tick(Minecraft mc) {
-        // Use held state, not queued presses, for target selection.
-        while (target.consumeClick()) {}
+        boolean instant = plusPressed;
+        plusPressed = false;
+        boolean mapped = false;
+        while (target.consumeClick()) mapped = true;
         boolean menu = left.consumeClick() | right.consumeClick();
         if (
             mc.player == null ||
@@ -82,21 +89,23 @@ public final class Prism implements ClientModInitializer {
             mc.gui.setScreen(new Panel(profile, Bindings.scan(mc.options, target)));
         } else {
             boolean active = runner.automatic();
-            if (rightHand.begin(mc, profile)) {
+            if (!instant && !mapped && rightHand.begin(mc, profile)) {
                 runner.pauseForRefill();
                 return;
             }
-            boolean down = target.isDown();
-            if (down) {
+            if (mapped && !instant) {
                 String conflict = Bindings.conflict(mc.options, target);
                 if (conflict != null) {
                     runner.reset();
                     notify(mc, conflict + " / Rebind in Controls");
                     return;
                 }
-                if (!profile.auto || profile.selected == null) notify(mc, "Enable All Combos in Chrystal first");
             }
-            runner.tick(mc, down, System.nanoTime());
+            if ((instant || mapped) && (!profile.auto || profile.selected == null)) notify(
+                mc,
+                "Enable All Combos in Chrystal first"
+            );
+            runner.tick(mc, instant || mapped);
             if (active && !runner.automatic()) rightHand.restore(mc.player);
         }
     }

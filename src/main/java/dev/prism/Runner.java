@@ -32,7 +32,6 @@ final class Runner {
     private Player target;
     // Separate from the current move: finishing a combo does not authorize a new opponent.
     private Player locked;
-    private final TargetHold<Player> hold = new TargetHold<>();
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
     private Move running, lastAuto;
@@ -188,7 +187,6 @@ final class Runner {
     void reset() {
         stop();
         locked = null;
-        hold.release();
         owner = null;
         lastAuto = null;
         cooldown = 0;
@@ -197,7 +195,6 @@ final class Runner {
     }
 
     void pauseForRefill() {
-        if (!hold.consumed()) hold.release();
         // The inventory opened by Prism interrupts the move, not the player's target choice.
         stop();
     }
@@ -257,7 +254,7 @@ final class Runner {
         if (!notes.isEmpty()) Prism.notify(mc, String.join("  /  ", notes));
     }
 
-    void tick(Minecraft mc, boolean targeting, long now) {
+    void tick(Minecraft mc, boolean targeting) {
         if (profile.enabled.isEmpty()) {
             if (owner != null) reset();
             return;
@@ -277,35 +274,28 @@ final class Runner {
         ticks++;
         releaseMovement(mc);
         if (!profile.auto || profile.selected == null || owner.isCreative()) {
-            hold.release();
             if (locked != null) reset();
             monitor(mc);
             return;
         }
-        if (!targeting) hold.release();
-        else if (!hold.consumed()) {
-            // A new press relinquishes the old lock so the camera is free during selection.
-            if (locked != null) {
+        if (targeting) {
+            Player picked = AutoAim.pick(mc);
+            if (picked == null) {
+                Prism.notify(mc, "No visible player within " + AutoAim.LOCK_RANGE + " blocks");
+            } else if (locked != picked) {
                 stop();
-                locked = null;
                 cooldown = 0;
+                attempts.clear();
+                lastAuto = null;
+                locked = picked;
+                Prism.notify(mc, "Locked  /  @ to stop");
             }
-            Player picked = owner.isUsingItem() ? null : AutoAim.find(mc, null, profile.walk);
-            int percent = hold.progress(picked, now);
-            if (percent < 100) {
-                Prism.notify(mc, picked == null ? "Aim at an opponent" : "Locking  /  " + percent + "%");
-                return;
-            }
-            attempts.clear();
-            lastAuto = null;
-            locked = picked;
-            Prism.notify(mc, "Locked  /  @ to stop");
         }
         if (running != null && !profile.enabled.contains(running)) {
             finishAuto();
             return;
         }
-        if (locked != null && AutoAim.find(mc, locked, profile.walk) == null) {
+        if (locked != null && !AutoAim.valid(mc, locked)) {
             locked = null;
             finishAuto();
             Prism.notify(mc, "Lock lost");

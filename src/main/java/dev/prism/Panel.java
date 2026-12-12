@@ -127,7 +127,7 @@ final class Panel extends Screen {
             rh = (h - 122) / 5,
             n = 0;
         String hint = p.auto
-            ? (p.combo ? "Hold 3s   /   Auto Combo   /   @ Stop all" : "Hold 3s   /   Cycle   /   @ Stop all")
+            ? (p.combo ? "Tap +   /   Auto Combo   /   @ Stop all" : "Tap +   /   Cycle   /   @ Stop all")
             : "Auto paused    /    @ Stop all";
         for (Move m : Move.values())
             if (m.section == tab) {
@@ -209,7 +209,7 @@ final class Panel extends Screen {
                 ? "Auto paused"
                 : p.selected == null
                     ? "Enable a move to start"
-                    : "Hold " + bindings.lock() + " for 3s on opponent";
+                    : "Tap + or " + bindings.lock() + "  /  " + AutoAim.LOCK_RANGE + " blocks";
         if (keys && bindings.conflict() == null) status = "Slots: " + bindings.hotbar();
         while (status.length() > 1 && font.width(status) > w - 80) status = status.substring(
             0,

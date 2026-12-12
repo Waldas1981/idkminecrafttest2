@@ -7,6 +7,8 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
 
 public final class ProfileTest {
@@ -16,24 +18,17 @@ public final class ProfileTest {
     }
 
     @Test
-    void holdTests() {
-        var hold = new TargetHold<Object>();
-        Object first = new Object(),
-            other = new Object();
-        long tick = 50_000_000L;
-        for (int i = 0; i < 60; i++) check(hold.progress(first, i * tick) < 100);
-        check(hold.progress(other, 60 * tick) == 0);
-        check(hold.progress(null, 61 * tick) == 0);
-        check(hold.progress(other, 62 * tick) == 0);
-        check(hold.progress(other, 122 * tick) == 0); // Client stalled.
-        for (int i = 123; i < 182; i++) check(hold.progress(other, i * tick) < 100);
-        check(hold.progress(other, 182 * tick) == 100 && hold.consumed());
-        check(hold.progress(first, 183 * tick) == 0 && hold.consumed());
-        hold.release();
-        check(!hold.consumed() && hold.progress(first, 184 * tick) == 0);
-        check(hold.progress(first, 185 * tick) > 0);
-        hold.release();
-        check(hold.progress(first, 186 * tick) == 0);
+    void instantPickRay() {
+        var eye = new Vec3(0, 1, 0);
+        var far = new Vec3(0, 1, AutoAim.LOCK_RANGE);
+        var player = new AABB(-.3, 0, 48, .3, 1.8, 48.6);
+        double distance = AutoAim.hitDistance(eye, far, player);
+        check(Math.abs(distance - 48 * 48) < 1e-6);
+        check(AutoAim.hitDistance(eye, far, new AABB(-.3, 0, 8, .3, 1.8, 8.6)) < distance);
+        check(Double.isInfinite(AutoAim.hitDistance(eye, new Vec3(0, 1, 15), player)));
+        check(Double.isInfinite(AutoAim.hitDistance(eye, far, new AABB(1, 0, 5, 2, 2, 6))));
+        check(Double.isInfinite(AutoAim.hitDistance(eye, far, new AABB(-1, 0, 65, 1, 2, 66))));
+        check(AutoAim.hitDistance(eye, far, new AABB(-1, 0, -1, 1, 2, 1)) == 0);
     }
 
     @Test

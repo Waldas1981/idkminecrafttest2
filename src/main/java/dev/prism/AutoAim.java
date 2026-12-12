@@ -5,10 +5,13 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Rotate the actual view and then wait for the client's next pick. Never replace hitResult. */
 final class AutoAim {
@@ -31,20 +34,42 @@ final class AutoAim {
         return self != other && other.isAlive() && !other.isRemoved() && !other.isSpectator();
     }
 
-    // Acquisition requires an actual player pick. Once locked, placement steps may look away.
-    static Player find(Minecraft mc, Player locked, boolean walk) {
-        Player candidate = locked;
-        if (candidate == null) {
-            if (
-                !(mc.hitResult instanceof EntityHitResult hit) || !(hit.getEntity() instanceof Player picked)
-            ) return null;
-            candidate = picked;
+    static final int LOCK_RANGE = 64;
+
+    static boolean valid(Minecraft mc, Player player) {
+        return (
+            mc.level.players().contains(player) &&
+            opponent(mc.player, player) &&
+            mc.player.distanceToSqr(player) <= LOCK_RANGE * LOCK_RANGE &&
+            mc.player.hasLineOfSight(player)
+        );
+    }
+
+    // The selection ray is separate from Minecraft's action pick. Stop at the first solid face.
+    static Player pick(Minecraft mc) {
+        var self = mc.player;
+        Vec3 eye = self.getEyePosition();
+        Vec3 end = eye.add(self.getLookAngle().scale(LOCK_RANGE));
+        var wall = mc.level.clip(
+            new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self)
+        );
+        if (wall.getType() == HitResult.Type.BLOCK) end = wall.getLocation();
+        double closest = Double.POSITIVE_INFINITY;
+        Player selected = null;
+        for (Player candidate : mc.level.players()) {
+            if (!opponent(self, candidate) || self.distanceToSqr(candidate) > LOCK_RANGE * LOCK_RANGE) continue;
+            double distance = hitDistance(eye, end, candidate.getBoundingBox());
+            if (distance < closest && self.hasLineOfSight(candidate)) {
+                selected = candidate;
+                closest = distance;
+            }
         }
-        var p = mc.player;
-        if (!mc.level.players().contains(candidate) || !opponent(p, candidate)) return null;
-        double range = locked != null && walk ? 7 : 4.5;
-        if (p.distanceToSqr(candidate) > range * range || !p.hasLineOfSight(candidate)) return null;
-        return candidate;
+        return selected;
+    }
+
+    static double hitDistance(Vec3 eye, Vec3 end, AABB box) {
+        if (box.contains(eye)) return 0;
+        return box.clip(eye, end).map(eye::distanceToSqr).orElse(Double.POSITIVE_INFINITY);
     }
 
     static boolean track(LocalPlayer p, Player target) {

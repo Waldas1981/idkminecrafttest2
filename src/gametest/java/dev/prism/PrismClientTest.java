@@ -10,6 +10,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 
 /** Runs only in Loom's isolated client test directory, never in the distributed mod. */
 public final class PrismClientTest implements FabricClientGameTest {
+
     @Override
     public void runTest(ClientGameTestContext context) {
         try (var world = context.worldBuilder().create()) {
@@ -19,12 +20,13 @@ public final class PrismClientTest implements FabricClientGameTest {
                 if (!Clicks.class.isInstance(mc)) throw new AssertionError("Missing interaction mixin");
                 var lock = Arrays.stream(mc.options.keyMappings)
                     .filter(key -> key.getName().equals("key.prism.lock"))
-                    .findFirst().orElseThrow();
+                    .findFirst()
+                    .orElseThrow();
                 var bindings = Bindings.scan(mc.options, lock);
                 if (bindings.conflict() != null) throw new AssertionError(bindings.conflict());
             });
             context.getInput().pressKey(InputConstants.KEY_RBRACKET);
-            context.waitForScreen(Panel.class);
+            context.waitFor(mc -> mc.gui.screen() instanceof Panel, 20);
             context.waitTicks(3);
             context.runOnClient(mc -> {
                 if (!Prism.emergencyStop(mc)) throw new AssertionError("Stop not handled");
