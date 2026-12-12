@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "prism_crystal",
+  "version": "0.1.0-preview+26.3",
+  "name": "Prism • Crystal PvP",
+  "environment": "client",
+  "entrypoints": {"client": ["dev.prism.Prism"]},
+  "mixins": ["prism.mixins.json"],
+  "depends": {"fabricloader": ">=0.19.3", "minecraft": "26.3", "java": ">=25", "fabric-api": "*"}
+}

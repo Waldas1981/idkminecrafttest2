@@ -1,0 +1,378 @@
+package dev.prism;
+
+import static dev.prism.Move.*;
+import static dev.prism.Step.*;
+
+import dev.prism.bridge.Clicks;
+import java.util.*;
+import java.util.function.Predicate;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.*;
+import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.*;
+
+/** One crosshair-driven sequence at a time. No synthetic targets or custom packets. */
+final class Runner {
+
+    private final Profile profile;
+    private final Set<KeyMapping> pressed = new HashSet<>();
+    private int index, wait, swapWait, clock, popWindow, airTicks;
+    private boolean hadTotem;
+    private Player target;
+    private BlockPos digAt, anchor, base;
+    private LocalPlayer owner;
+
+    Runner(Profile profile) {
+        this.profile = profile;
+    }
+
+    private void press(KeyMapping key) {
+        if (!key.isDown()) {
+            pressed.add(key);
+            key.setDown(true);
+        }
+    }
+
+    private void release() {
+        for (KeyMapping key : pressed) key.setDown(false);
+        pressed.clear();
+    }
+
+    private void stop() {
+        release();
+        index = wait = airTicks = 0;
+        target = null;
+        digAt = anchor = base = null;
+    }
+
+    void reset() {
+        stop();
+        owner = null;
+        hadTotem = false;
+        swapWait = popWindow = 0;
+    }
+
+    private static boolean totem(ItemStack s) {
+        return s.getItem() == Items.TOTEM_OF_UNDYING;
+    }
+
+    private boolean equip(Minecraft mc) {
+        var player = mc.player;
+        if (totem(player.getOffhandItem())) return true;
+        if (
+            swapWait > 0 ||
+            player.containerMenu != player.inventoryMenu ||
+            !player.containerMenu.getCarried().isEmpty()
+        ) return false;
+        for (int slot = 35; slot >= 0; slot--) {
+            if (!totem(player.getInventory().getItem(slot))) continue;
+            mc.gameMode.handleContainerInput(
+                player.containerMenu.containerId,
+                slot < 9 ? 36 + slot : slot,
+                40,
+                ContainerInput.SWAP,
+                player
+            );
+            swapWait = profile.waitTicks() + 1;
+            return true;
+        }
+        return false;
+    }
+
+    private void monitor(Minecraft mc) {
+        var p = mc.player;
+        if (++clock % 10 != 0) return;
+        List<String> notes = new ArrayList<>();
+        if (
+            profile.enabled.contains(LOW_GROUND) &&
+            mc.hitResult instanceof EntityHitResult hit &&
+            hit.getEntity() instanceof EndCrystal crystal &&
+            p.getY() > crystal.getY() - 1
+        ) notes.add("Drop lower");
+        if (profile.enabled.contains(FIRE_TICK) && p.isOnFire()) notes.add("Burning / hurt timer: " + p.hurtTime);
+        if (profile.enabled.contains(BLAST)) {
+            var ench = p.getItemBySlot(EquipmentSlot.LEGS).getEnchantments();
+            boolean ok = false;
+            for (var e : ench.keySet())
+                if (e.is(Enchantments.BLAST_PROTECTION) && ench.getLevel(e) >= 4) ok = true;
+            if (!ok) notes.add("Check Blast IV legs");
+        }
+        if (!notes.isEmpty()) Prism.notify(mc, String.join("  /  ", notes));
+    }
+
+    void tick(Minecraft mc, boolean held, boolean confirm) {
+        if (profile.enabled.isEmpty()) return;
+        if (owner != mc.player) {
+            reset();
+            owner = mc.player;
+        }
+        if (swapWait > 0) swapWait--;
+        if (popWindow > 0) popWindow--;
+        var off = owner.getOffhandItem();
+        if (hadTotem && off.isEmpty()) popWindow = 60;
+        hadTotem = totem(off);
+        if (
+            !hadTotem &&
+            (profile.enabled.contains(UNDYING) || (off.isEmpty() && profile.enabled.contains(RETOTEM)))
+        ) {
+            if (swapWait == 0 && !equip(mc)) swapWait = 5;
+        }
+        Move m = profile.selected;
+        if (!held || m == null) {
+            stop();
+            monitor(mc);
+            return;
+        }
+        if (index == m.steps.length && (m == GAP || m == POTION || m == GUARD)) {
+            if (!owner.isUsingItem()) release();
+            return;
+        }
+        if (wait > 0 && --wait > 0) return;
+        if (index == m.steps.length) {
+            release();
+            if (m != CHAIN) return;
+            index = 1;
+        }
+        Step step = m.steps[index];
+        if (step != DIG) release();
+        if (step == WAIT_AIR) {
+            if (target == null || target.onGround()) {
+                if (++airTicks > 10) {
+                    index = m.steps.length;
+                    Prism.notify(mc, "No lift - retry");
+                } else Prism.notify(mc, "Waiting for lift");
+                return;
+            }
+            step = m.steps[++index];
+        }
+        if (target != null && (!target.isAlive() || target.isRemoved())) {
+            index = m.steps.length;
+            Prism.notify(mc, "Target gone");
+            return;
+        }
+        String prompt = perform(mc, m, step, confirm);
+        if (prompt != null) {
+            Prism.notify(mc, m.label + "  /  " + prompt);
+            return;
+        }
+        index++;
+        wait = profile.waitTicks();
+        if (step == BACK) wait = Math.max(2, wait);
+        if (step == JUMP) wait = 1;
+        Prism.notify(mc, m.label + "  " + index + "/" + m.steps.length);
+    }
+
+    private boolean select(Predicate<ItemStack> matches) {
+        if (matches.test(owner.getMainHandItem())) return true;
+        var inv = owner.getInventory();
+        for (int i = 0; i < 9; i++) if (matches.test(inv.getItem(i))) {
+            inv.setSelectedSlot(i);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean select(Item... choices) {
+        return select(s -> {
+            for (Item item : choices) if (s.getItem() == item) return true;
+            return false;
+        });
+    }
+
+    private boolean potion(boolean turtle) {
+        return select(s -> {
+            if (s.getItem() != (turtle ? Items.POTION : Items.SPLASH_POTION)) return false;
+            var c = s.get(DataComponents.POTION_CONTENTS);
+            if (c == null) return false;
+            var type = c.potion().orElse(null);
+            return turtle
+                ? type == Potions.TURTLE_MASTER ||
+                type == Potions.STRONG_TURTLE_MASTER ||
+                type == Potions.LONG_TURTLE_MASTER
+                : type == Potions.WEAKNESS || type == Potions.LONG_WEAKNESS;
+        });
+    }
+
+    // null advances the sequence; otherwise wait for the indicated aim, item or state.
+    private String perform(Minecraft mc, Move move, Step step, boolean confirm) {
+        var p = mc.player;
+        var clicks = (Clicks) (Object) mc;
+        var entity = mc.hitResult instanceof EntityHitResult hit ? hit.getEntity() : null;
+        var block = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
+            ? hit
+            : null;
+        var pos = block == null ? null : block.getBlockPos();
+        var kind = pos == null ? null : mc.level.getBlockState(pos).getBlock();
+        boolean obsidian = kind == Blocks.OBSIDIAN;
+        boolean support = obsidian || kind == Blocks.BEDROCK;
+        switch (step) {
+            case HIT, TAP -> {
+                if (
+                    !(entity instanceof Player other) || other.isSpectator() || !other.isAlive()
+                ) return "Aim at player";
+                if (
+                    step == HIT &&
+                    !select(
+                        Items.NETHERITE_SWORD,
+                        Items.DIAMOND_SWORD,
+                        Items.IRON_SWORD,
+                        Items.STONE_SWORD,
+                        Items.GOLDEN_SWORD,
+                        Items.WOODEN_SWORD,
+                        Items.COPPER_SWORD
+                    )
+                ) return "Need sword";
+                if (step == TAP && !select(Items.TOTEM_OF_UNDYING)) return "Need totem";
+                if (p.getAttackStrengthScale(0.5f) < 0.9f) return "Recovering";
+                p.setSprinting(true);
+                clicks.prism$attack();
+                target = other;
+                return null;
+            }
+            case WAIT_POP -> {
+                return confirm ? null : "Press V after pop";
+            }
+            case AIM_LOW -> {
+                return p.getXRot() > 70 ? null : "Look down";
+            }
+            case AIM_HIGH, LEDGE -> {
+                return pos != null && pos.getY() >= p.getY() ? null : "Aim at raised edge";
+            }
+            case BASE -> {
+                if (pos == null) return "Aim at base site";
+                if (move == BUTTERFLY && pos.equals(base)) {
+                    if (block.getDirection() != Direction.UP) return "Aim at top of base";
+                    support = false;
+                }
+                if (support && move != AIR) {
+                    base = pos;
+                    return null;
+                }
+                if (!select(Items.OBSIDIAN)) return "Need obsidian";
+                base = pos.relative(block.getDirection());
+            }
+            case CRYSTAL -> {
+                if (!support || !pos.equals(base)) return "Aim at base";
+                if (!select(Items.END_CRYSTAL)) return "Need crystals";
+            }
+            case BREAK -> {
+                if (
+                    !(entity instanceof EndCrystal crystal) || !crystal.blockPosition().below().equals(base)
+                ) return "Aim at crystal";
+                clicks.prism$attack();
+                return null;
+            }
+            case ANCHOR -> {
+                if (pos == null) return "Aim at anchor site";
+                if (move == AIR && !pos.equals(base)) return "Aim at support";
+                if (move == TH3BES && !pos.equals(base)) return "Aim at base";
+                if (
+                    move == DOUBLE_ANCHOR && pos.equals(anchor) && kind == Blocks.RESPAWN_ANCHOR
+                ) return "Waiting for blast";
+                if (kind == Blocks.RESPAWN_ANCHOR) {
+                    anchor = pos;
+                    return null;
+                }
+                if (!select(Items.RESPAWN_ANCHOR)) return "Need anchor";
+                anchor = pos.relative(block.getDirection());
+            }
+            case CHARGE, DETONATE -> {
+                if (kind != Blocks.RESPAWN_ANCHOR || !pos.equals(anchor)) return "Aim at anchor";
+                int charges = mc.level.getBlockState(pos).getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES);
+                if (step == CHARGE && charges > 0) return null;
+                if (step == DETONATE && charges == 0) return "Waiting for charge";
+                if (step == CHARGE && !select(Items.GLOWSTONE)) return "Need glowstone";
+                if (
+                    step == DETONATE && !select(s -> s.getItem() != Items.GLOWSTONE)
+                ) return "Switch off glowstone";
+            }
+            case COVER, CONTAINER -> {
+                if (pos == null) return "Aim at cover site";
+                if (move == SAFE) {
+                    var cover = pos.relative(block.getDirection());
+                    if (
+                        pos.equals(anchor) || cover.equals(anchor) || cover.getY() != p.blockPosition().getY()
+                    ) return "Aim at leg height";
+                } else if (!obsidian || block.getDirection() != Direction.UP) return "Aim at obsidian top";
+                if (
+                    step == CONTAINER
+                        ? !select(Items.CHEST, Items.ANVIL)
+                        : !select(Items.COBBLESTONE, Items.STONE, Items.DIRT)
+                ) return "Need cover item";
+            }
+            case EXTINGUISH -> {
+                if (
+                    pos == null ||
+                    mc.level.getBlockState(pos.relative(block.getDirection())).getBlock() != Blocks.FIRE
+                ) return "Aim under fire";
+                clicks.prism$attack();
+                return null;
+            }
+            case TOTEM -> {
+                return select(Items.TOTEM_OF_UNDYING) ? null : "Need hotbar totem";
+            }
+            case OFFHAND -> {
+                return equip(mc) ? null : "Need inventory totem";
+            }
+            case BACK -> {
+                if (mc.options.keyUp.isDown()) return "Release forward for backstep";
+                p.setSprinting(false);
+                press(mc.options.keyDown);
+                return null;
+            }
+            case FORWARD -> {
+                press(mc.options.keyUp);
+                p.setSprinting(true);
+                return null;
+            }
+            case JUMP -> {
+                if (!(entity instanceof EndCrystal) || !p.onGround()) return "Look at crystal on ground";
+                press(mc.options.keyJump);
+                return null;
+            }
+            case DIG -> {
+                if (digAt == null) digAt = p.blockPosition().below();
+                if (!digAt.equals(pos)) {
+                    release();
+                    return mc.level.getBlockState(digAt).isAir() ? null : "Aim at your feet";
+                }
+                press(mc.options.keyAttack);
+                return "Mining";
+            }
+            case SHIELD, APPLE, TURTLE -> {
+                if (step == SHIELD && !select(Items.SHIELD)) return "Need shield";
+                if (
+                    step == APPLE && !select(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
+                ) return "Need apple";
+                if (step == TURTLE && !potion(true)) return "Need Turtle Master";
+                clicks.prism$use();
+                press(mc.options.keyUse);
+                return null;
+            }
+            case WEAKNESS -> {
+                if (!potion(false)) return "Need splash Weakness";
+            }
+            case RESET -> {
+                return popWindow > 0 || p.getHealth() <= p.getMaxHealth() / 2 ? null : "Health above half";
+            }
+            case PEARL -> {
+                if (!select(Items.ENDER_PEARL)) return "Need pearl";
+            }
+            default -> throw new IllegalStateException(step.name());
+        }
+        clicks.prism$use();
+        return null;
+    }
+}

@@ -1,0 +1,16 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.19.4' }
+group = 'dev.prism'
+version = '0.1.0-preview+26.3'
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+dependencies {
+    minecraft 'com.mojang:minecraft:26.3'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    implementation 'net.fabricmc.fabric-api:fabric-api:0.169.0+26.3'
+}
+
+tasks.register('profileTest', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.prism.ProfileTest'
+}
+check.dependsOn profileTest

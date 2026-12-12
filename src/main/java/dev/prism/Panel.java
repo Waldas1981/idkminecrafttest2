@@ -1,0 +1,153 @@
+package dev.prism;
+
+import static com.mojang.blaze3d.platform.InputConstants.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+
+final class Panel extends Screen {
+
+    private static final String[] TABS = { "Chrystal", "Utility", "Advanced", "Defense" };
+    private static final int MINT = 0xff66f1d3,
+        WHITE = 0xfff1f3ff,
+        MUTED = 0xffa3aec9,
+        LILAC = 0xffbbabff;
+    private final Profile p;
+    private final List<Area> areas = new ArrayList<>();
+    private int tab, mx, my;
+    private boolean saved = true;
+
+    private record Area(int x, int y, int w, int h, Runnable action) {
+        boolean contains(double a, double b) {
+            return a >= x && a < x + w && b >= y && b < y + h;
+        }
+    }
+
+    Panel(Profile profile) {
+        super(Component.literal("Prism"));
+        p = profile;
+    }
+
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    public boolean keyPressed(KeyEvent e) {
+        if (e.key() == KEY_LBRACKET || e.key() == KEY_RBRACKET) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
+    public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
+        if (e.button() != MOUSE_BUTTON_LEFT) return false;
+        for (Area a : areas)
+            if (a.contains(e.x(), e.y())) {
+                a.action.run();
+                saved = p.save();
+                return true;
+            }
+        return false;
+    }
+
+    private boolean area(int x, int y, int w, int h, Runnable action) {
+        Area a = new Area(x, y, w, h, action);
+        areas.add(a);
+        return a.contains(mx, my);
+    }
+
+    private void box(GuiGraphicsExtractor g, int x, int y, int w, int h, int c) {
+        g.fill(x + 2, y, x + w - 2, y + h, c);
+        g.fill(x, y + 2, x + 2, y + h - 2, c);
+        g.fill(x + w - 2, y + 2, x + w, y + h - 2, c);
+    }
+
+    private void text(GuiGraphicsExtractor g, String s, int x, int y, int c) {
+        g.text(font, s, x, y, c);
+    }
+
+    private void button(GuiGraphicsExtractor g, String s, int x, int y, int w, boolean active, Runnable action) {
+        boolean hot = area(x, y, w, 16, action);
+        box(g, x, y, w, 16, hot ? 0xff51467c : active ? 0xff413565 : 0xff202638);
+        text(g, s, x + (w - font.width(s)) / 2, y + 4, active ? WHITE : hot ? MINT : MUTED);
+    }
+
+    private void timing(GuiGraphicsExtractor g, int x, int y, int w, boolean jitter) {
+        text(
+            g,
+            (jitter ? "Jitter  +" : "Delay  ") + (jitter ? p.variation : p.delay) * 50 + " ms",
+            x + 3,
+            y + 4,
+            MUTED
+        );
+        button(g, "-", x + w - 38, y, 17, false, () -> adjust(jitter, -1));
+        button(g, "+", x + w - 18, y, 17, false, () -> adjust(jitter, 1));
+    }
+
+    private void adjust(boolean jitter, int delta) {
+        if (jitter) p.variation = Math.clamp(p.variation + delta, 0, 5);
+        else p.delay = Math.clamp(p.delay + delta, 1, 10);
+    }
+
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+        areas.clear();
+        mx = mouseX;
+        my = mouseY;
+        int w = Math.min(402, width - 12),
+            h = Math.min(254, height - 10),
+            x = (width - w) / 2,
+            y = (height - h) / 2;
+        g.fill(0, 0, width, height, 0x8a080918);
+        box(g, x - 1, y - 1, w + 2, h + 2, 0xff4b4767);
+        box(g, x, y, w, h, 0xff111425);
+        for (int i = -7; i <= 7; i++) {
+            int r = 5 - (Math.abs(i) * 5) / 7;
+            g.fill(x + 16 - r, y + 16 + i, x + 17 + r, y + 17 + i, i < 0 ? MINT : LILAC);
+        }
+        text(g, "P R I S M", x + 29, y + 12, WHITE);
+        text(g, "/  CRYSTAL PVP", x + 85, y + 12, LILAC);
+        text(g, p.enabled.size() + " enabled", x + w - 89, y + 12, MINT);
+        button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
+        int tw = (w - 16) / 4;
+        for (int i = 0; i < 4; i++) {
+            int id = i;
+            button(g, TABS[i], x + 9 + i * tw, y + 31, tw - 3, tab == i, () -> tab = id);
+            if (tab == i) g.fill(x + 15 + i * tw, y + 46, x + tw + i * tw - 1, y + 47, LILAC);
+        }
+        int cw = (w - 16) / 2,
+            rh = (h - 122) / 5,
+            n = 0;
+        String hint = "C  Hold to run     /     V  Cycle enabled moves";
+        for (Move m : Move.values())
+            if (m.section == tab) {
+                int a = x + 9 + (n % 2) * cw,
+                    b = y + 54 + (n / 2) * rh;
+                n++;
+                boolean hot = area(a, b, cw - 4, rh - 3, () -> p.toggle(m)),
+                    on = p.enabled.contains(m);
+                if (hot) hint = m.hint;
+                box(g, a, b, cw - 4, rh - 3, hot ? 0xff343856 : on ? 0xff1a363d : 0xff1c2133);
+                int mid = b + (rh - 3) / 2;
+                if (p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
+                text(g, m.label, a + 6, mid - 4, on ? MINT : WHITE);
+                int s = a + cw - 29;
+                box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
+                box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
+            }
+        text(g, saved ? hint : "Could not save config", x + 12, y + h - 63, saved ? LILAC : 0xffff8877);
+        g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);
+        timing(g, x + 9, y + h - 43, cw - 4, false);
+        timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
+        text(g, "Active: " + (p.selected == null ? "None" : p.selected.label), x + 12, y + h - 17, MINT);
+        button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
+            p.enabled.clear();
+            p.selected = null;
+        });
+    }
+}
