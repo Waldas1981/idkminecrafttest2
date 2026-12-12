@@ -158,10 +158,18 @@ final class Panel extends Screen {
                     p.auto = true;
                 }
             );
-            button(g, "Enable starters", x + 9 + cw, row, cw - 4, false, p::starters);
+            button(
+                g,
+                p.placementReady() ? "Auto Place ready" : "Enable Auto Place",
+                x + 9 + cw,
+                row,
+                cw - 4,
+                p.placementReady(),
+                p::autoPlace
+            );
             if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) hint = mx < x + 9 + cw
                 ? "ON: pick by stance, health and items. OFF: cycle."
-                : "Adds Hitcrystal, D-tap, Chain, W-tap and Ledge";
+                : "Enables crystal and anchor combos + auto aim";
         }
         text(g, saved ? hint : "Could not save config", x + 12, y + h - 63, saved ? LILAC : 0xffff8877);
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);

@@ -28,6 +28,11 @@ public final class ProfileTest {
         check(still.best(enabled, m -> true) == HIT_CRYSTAL);
         check(still.best(enabled, m -> m == W_TAP) == W_TAP);
         check(still.best(enabled, m -> false) == null);
+        var placements = EnumSet.of(CHAIN, DOUBLE_ANCHOR, BURST);
+        check(still.best(placements, m -> true) == DOUBLE_ANCHOR);
+        check(still.best(placements, m -> m != DOUBLE_ANCHOR) == BURST);
+        check(still.best(placements, m -> m == CHAIN) == CHAIN);
+        check(Arrays.equals(BURST.steps, new Step[] { Step.ANCHOR, Step.CHARGE, Step.DETONATE }));
         check(moving.best(enabled, m -> true) == W_TAP);
         check(vulnerable.best(enabled, m -> true) == DOUBLE);
         check(high.best(enabled, m -> true) == LEDGING);
@@ -60,7 +65,7 @@ public final class ProfileTest {
                 p.toggle(move);
                 check(p.enabled.isEmpty() && p.selected == null);
             }
-            check(Arrays.equals(counts, new int[] { 8, 8, 5, 10 }));
+            check(Arrays.equals(counts, new int[] { 8, 8, 6, 10 }));
             p.toggle(Move.BLAST);
             p.toggle(Move.DOUBLE);
             p.toggle(Move.ESCAPE);
@@ -88,13 +93,28 @@ public final class ProfileTest {
                 int t = copy.waitTicks();
                 check(t >= 1 && t <= 6);
             }
-            copy.starters();
+            copy.autoPlace();
             check(
                 copy.auto &&
                     copy.combo &&
-                    copy.enabled.containsAll(EnumSet.of(W_TAP, HIT_CRYSTAL, DOUBLE, LEDGING, CHAIN, BLAST))
+                    copy.enabled.containsAll(
+                        EnumSet.of(
+                            W_TAP,
+                            HIT_CRYSTAL,
+                            DOUBLE,
+                            LEDGING,
+                            CHAIN,
+                            BURST,
+                            DOUBLE_ANCHOR,
+                            RAINBOW,
+                            BLAST
+                        )
+                    )
             );
             check(copy.selected == Move.HIT_CRYSTAL);
+            check(copy.placementReady() && copy.save() && new Profile(file).placementReady());
+            copy.toggle(BURST);
+            check(!copy.placementReady());
             System.out.println("Profile and combo tests passed");
         } finally {
             Files.deleteIfExists(file);

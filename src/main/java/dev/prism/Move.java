@@ -95,6 +95,7 @@ enum Move {
     TOTEM_TAP(1, "Totem Tapping", "Equip totem, hit and reset sprint", TOTEM, TAP, BACK, FORWARD, TAP),
     W_TAP(1, "W-Tapping", "Sprint hit, backstep, sprint hit", HIT, BACK, FORWARD, HIT),
     TIMING(1, "Jump Timing", "Jump on sight of a targeted crystal", JUMP),
+    BURST(2, "Anchor Burst", "Place or reuse an anchor, charge and activate", ANCHOR, CHARGE, DETONATE),
     AIR(2, "Air Placing", "Extend support, then place an anchor", BASE, ANCHOR),
     TH3BES(
         2,

@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.player.Player;
@@ -33,6 +34,8 @@ final class Runner {
     private LocalPlayer owner;
     private Move running, lastAuto;
     private AutoAim aim;
+    private Placement pending;
+    private int pendingUntil;
     private int stalled, cooldown;
     private boolean manual, targetTotem;
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
@@ -130,6 +133,7 @@ final class Runner {
         release();
         index = wait = airTicks = stalled = 0;
         aim = null;
+        pending = null;
         running = null;
         targetTotem = false;
         target = null;
@@ -256,6 +260,17 @@ final class Runner {
             return;
         }
         if (wait > 0 && --wait > 0) return;
+        if (pending != null) {
+            if (!pending.confirmed(mc)) {
+                if (ticks >= pendingUntil) {
+                    Prism.notify(mc, "Placement not confirmed - replanning");
+                    used.put(m, ticks + 20);
+                    finishAuto();
+                }
+                return;
+            }
+            pending = null;
+        }
         boolean transition = index == m.steps.length || m.steps[index] == BACK || m.steps[index] == FORWARD;
         if (transition && link(mc)) m = running;
         if (index == m.steps.length) {
@@ -328,6 +343,31 @@ final class Runner {
         return false;
     }
 
+    private boolean material(Minecraft mc, Item item) {
+        if (select(item)) return true;
+        if (
+            !automatic() ||
+            owner.containerMenu != owner.inventoryMenu ||
+            !owner.containerMenu.getCarried().isEmpty()
+        ) return false;
+        var inv = owner.getInventory();
+        for (int source = 9; source < 36; source++) {
+            if (inv.getItem(source).getItem() != item) continue;
+            for (int dest = 0; dest < 9; dest++) {
+                if (!inv.getItem(dest).isEmpty()) continue;
+                mc.gameMode.handleContainerInput(
+                    owner.inventoryMenu.containerId,
+                    source,
+                    dest,
+                    ContainerInput.SWAP,
+                    owner
+                );
+                return select(item);
+            }
+        }
+        return false;
+    }
+
     private boolean select(Item... choices) {
         return select(s -> {
             for (Item item : choices) if (s.getItem() == item) return true;
@@ -343,6 +383,11 @@ final class Runner {
         var block = mc.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK
             ? hit
             : null;
+        boolean placing = automatic() && Placement.handles(step);
+        if (placing) {
+            block = aim.placementHit();
+            if (block == null || owner.isUsingItem()) return "Waiting for placement";
+        }
         var pos = block == null ? null : block.getBlockPos();
         var kind = pos == null ? null : mc.level.getBlockState(pos).getBlock();
         boolean obsidian = kind == Blocks.OBSIDIAN;
@@ -369,7 +414,7 @@ final class Runner {
                 return p.getXRot() > 70 ? null : "Look down";
             }
             case AIM_HIGH, LEDGE -> {
-                return pos != null && pos.getY() >= p.getY() ? null : "Aim at raised edge";
+                return automatic() || (pos != null && pos.getY() >= p.getY()) ? null : "Aim at raised edge";
             }
             case BASE -> {
                 if (pos == null) return "Aim at base site";
@@ -381,12 +426,13 @@ final class Runner {
                     base = pos;
                     return null;
                 }
-                if (!select(Items.OBSIDIAN)) return "Need obsidian";
+                if (!material(mc, Items.OBSIDIAN)) return "Need obsidian";
                 base = pos.relative(block.getDirection());
             }
             case CRYSTAL -> {
                 if (!support || !pos.equals(base)) return "Aim at base";
-                if (!select(Items.END_CRYSTAL)) return "Need crystals";
+                if (placing && Placement.crystalAt(mc, base)) return "Waiting for clear base";
+                if (!material(mc, Items.END_CRYSTAL)) return "Need crystals";
             }
             case BREAK -> {
                 if (
@@ -406,7 +452,7 @@ final class Runner {
                     anchor = pos;
                     return null;
                 }
-                if (!select(Items.RESPAWN_ANCHOR)) return "Need anchor";
+                if (!material(mc, Items.RESPAWN_ANCHOR)) return "Need anchor";
                 anchor = pos.relative(block.getDirection());
             }
             case CHARGE, DETONATE -> {
@@ -414,7 +460,7 @@ final class Runner {
                 int charges = mc.level.getBlockState(pos).getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES);
                 if (step == CHARGE && charges > 0) return null;
                 if (step == DETONATE && charges == 0) return "Waiting for charge";
-                if (step == CHARGE && !select(Items.GLOWSTONE)) return "Need glowstone";
+                if (step == CHARGE && !material(mc, Items.GLOWSTONE)) return "Need glowstone";
                 if (
                     step == DETONATE && !select(s -> s.getItem() != Items.GLOWSTONE)
                 ) return "Switch off glowstone";
@@ -493,7 +539,21 @@ final class Runner {
             }
             default -> throw new IllegalStateException(step.name());
         }
-        clicks.prism$use();
+        if (placing) {
+            var destination = switch (step) {
+                case BASE -> base;
+                case ANCHOR -> anchor;
+                case COVER, CONTAINER -> pos.relative(block.getDirection());
+                default -> pos;
+            };
+            if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, block).consumesAction()) {
+                used.put(move, ticks + 15);
+                finishAuto();
+                return "Placement refused - replanning";
+            }
+            pending = new Placement(step, destination);
+            pendingUntil = ticks + Math.max(16, profile.delay + profile.variation + 4);
+        } else clicks.prism$use();
         return null;
     }
 }

@@ -10,6 +10,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
 /** Snapshot for one selection only. Never switch slots while comparing moves. */
 final class Loadout {
@@ -18,17 +19,26 @@ final class Loadout {
     private final Player target;
     private final Map<Item, Integer> counts = new IdentityHashMap<>();
     private boolean sword, turtle, weakness;
+    private int free;
+    private final Map<Item, Integer> reserves = new IdentityHashMap<>();
 
     Loadout(Minecraft mc, Player target) {
         this.mc = mc;
         this.target = target;
         for (int i = 0; i < 9; i++) {
             ItemStack s = mc.player.getInventory().getItem(i);
-            if (s.isEmpty()) continue;
+            if (s.isEmpty()) {
+                free++;
+                continue;
+            }
             counts.merge(s.getItem(), s.getCount(), Integer::sum);
             sword |= sword(s);
             turtle |= potion(s, true);
             weakness |= potion(s, false);
+        }
+        for (int i = 9; i < 36; i++) {
+            ItemStack s = mc.player.getInventory().getItem(i);
+            if (!s.isEmpty()) reserves.merge(s.getItem(), s.getCount(), Integer::sum);
         }
     }
 
@@ -65,18 +75,35 @@ final class Loadout {
         return count(Items.STONE) + count(Items.DIRT) + count(Items.COBBLESTONE) > 0;
     }
 
-    private boolean base(boolean high, int extra, BlockPos reuse) {
+    private boolean supplies(int obsidian, int crystals, int anchors, int glowstone) {
+        Item[] materials = { Items.OBSIDIAN, Items.END_CRYSTAL, Items.RESPAWN_ANCHOR, Items.GLOWSTONE };
+        int[] amounts = { obsidian, crystals, anchors, glowstone };
+        int slots = free;
+        for (int i = 0; i < materials.length; i++) {
+            int have = count(materials[i]);
+            if (have >= amounts[i]) continue;
+            if (have + reserves.getOrDefault(materials[i], 0) < amounts[i]) return false;
+            if (have == 0 && --slots < 0) return false;
+        }
+        return true;
+    }
+
+    private boolean base(boolean high, int extra, BlockPos reuse, int crystals, int anchors) {
         var pos = reuse != null ? reuse : AutoAim.site(mc, target, high, false, false);
         if (pos == null || AutoAim.allyNearby(mc, pos)) return false;
         var block = mc.level.getBlockState(pos).getBlock();
         boolean existing = block == Blocks.OBSIDIAN || block == Blocks.BEDROCK;
-        return (reuse == null || existing) && count(Items.OBSIDIAN) >= extra + (existing ? 0 : 1);
+        if (reuse != null && !existing) return false;
+        return supplies(extra + (existing ? 0 : 1), crystals, anchors, anchors);
     }
 
     private boolean anchor(int n) {
-        if (count(Items.RESPAWN_ANCHOR) < n || count(Items.GLOWSTONE) < n) return false;
         var pos = AutoAim.site(mc, target, false, true, false);
-        return pos != null && !AutoAim.allyNearby(mc, pos);
+        if (pos == null || AutoAim.allyNearby(mc, pos)) return false;
+        var state = mc.level.getBlockState(pos);
+        boolean existing = state.getBlock() == Blocks.RESPAWN_ANCHOR;
+        boolean charged = existing && state.getValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) > 0;
+        return supplies(0, 0, existing ? n - 1 : n, charged ? n - 1 : n);
     }
 
     private boolean nearbyCrystal() {
@@ -86,18 +113,17 @@ final class Loadout {
     }
 
     boolean ready(Move m, BlockPos reuse) {
-        int crystals = count(Items.END_CRYSTAL);
         return switch (m) {
             case HIT_CRYSTAL, DOUBLE, BUTTERFLY -> sword &&
-            crystals >= (m == Move.HIT_CRYSTAL ? 1 : 2) &&
-            base(false, m == Move.BUTTERFLY ? 1 : 0, null);
-            case LEDGING, FACE -> crystals > 0 && base(true, 0, null);
-            case CHAIN -> crystals > 0 && base(false, 0, reuse);
-            case TH3BES -> crystals > 0 && base(true, 0, null) && anchor(1);
+            base(false, m == Move.BUTTERFLY ? 1 : 0, null, m == Move.HIT_CRYSTAL ? 1 : 2, 0);
+            case LEDGING, FACE -> base(true, 0, null, 1, 0);
+            case CHAIN -> base(false, 0, reuse, 1, 0);
+            case TH3BES -> Placement.anchorsAllowed(mc) && base(true, 0, null, 1, 1);
             case SAFE -> cover() && anchor(1);
-            case RAINBOW -> crystals > 0 && anchor(1) && base(false, 0, null);
+            case RAINBOW -> anchor(1) && base(false, 0, null, 1, 1);
+            case BURST -> anchor(1);
             case DOUBLE_ANCHOR -> anchor(2);
-            case AIR -> count(Items.OBSIDIAN) > 0 && count(Items.RESPAWN_ANCHOR) > 0;
+            case AIR -> Placement.anchorsAllowed(mc) && supplies(1, 0, 1, 0);
             case W_TAP -> sword;
             case TOTEM_TAP -> count(Items.TOTEM_OF_UNDYING) > 0;
             case BOTH -> {

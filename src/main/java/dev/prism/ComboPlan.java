@@ -53,6 +53,7 @@ record ComboPlan(Stance stance, boolean close, boolean hurt, boolean popped, boo
             case TOTEM_TAP -> melee ? 63 : 0;
             case FACE -> air || ledge ? 98 : 81;
             case SAFE -> 78;
+            case BURST -> still ? 74 : 72;
             case DOUBLE_ANCHOR -> still ? 77 : 49;
             case RAINBOW -> air ? 96 : 73;
             case DEBUFF -> close ? 42 : 0;

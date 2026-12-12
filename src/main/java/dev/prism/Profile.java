@@ -58,8 +58,23 @@ final class Profile {
         }
     }
 
-    void starters() {
-        enabled.addAll(EnumSet.of(Move.HIT_CRYSTAL, Move.DOUBLE, Move.CHAIN, Move.W_TAP, Move.LEDGING));
+    private static final EnumSet<Move> PLACEMENT_MOVES = EnumSet.of(
+        Move.HIT_CRYSTAL,
+        Move.DOUBLE,
+        Move.CHAIN,
+        Move.W_TAP,
+        Move.LEDGING,
+        Move.BURST,
+        Move.DOUBLE_ANCHOR,
+        Move.RAINBOW
+    );
+
+    boolean placementReady() {
+        return auto && combo && enabled.containsAll(PLACEMENT_MOVES);
+    }
+
+    void autoPlace() {
+        enabled.addAll(PLACEMENT_MOVES);
         if (selected == null) selected = Move.HIT_CRYSTAL;
         auto = combo = true;
     }

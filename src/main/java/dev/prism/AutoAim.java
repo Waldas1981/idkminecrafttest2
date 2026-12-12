@@ -15,6 +15,11 @@ final class AutoAim {
 
     private BlockPos aim;
     private Step previous;
+    private BlockHitResult placementHit;
+
+    BlockHitResult placementHit() {
+        return placementHit;
+    }
 
     static boolean teammate(Player self, Player other) {
         return self.getTeam() != null && self.getTeam() == other.getTeam();
@@ -67,6 +72,7 @@ final class AutoAim {
 
     static BlockPos site(Minecraft mc, Player target, boolean high, boolean anchor, boolean cover) {
         var p = mc.player;
+        if (anchor && !Placement.anchorsAllowed(mc)) return null;
         var center = target.blockPosition();
         BlockPos best = null;
         double score = Double.POSITIVE_INFINITY;
@@ -74,18 +80,22 @@ final class AutoAim {
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = -2; y <= 1; y++) {
             var pos = center.offset(x, y, z);
             var state = mc.level.getBlockState(pos);
-            if (state.isAir() || !mc.level.getBlockState(pos.above()).isAir()) continue;
+            if (state.isAir() || state.canBeReplaced()) continue;
+            boolean reuseAnchor = anchor && state.getBlock() == Blocks.RESPAWN_ANCHOR;
+            if (!reuseAnchor && !mc.level.getBlockState(pos.above()).isAir()) continue;
             if (high && pos.getY() < p.getY()) continue;
             var block = state.getBlock();
             boolean support = block == Blocks.OBSIDIAN || block == Blocks.BEDROCK;
             if (cover && block != Blocks.OBSIDIAN) continue;
             if (!anchor && block == Blocks.RESPAWN_ANCHOR) continue;
-            if (pos.above().equals(p.blockPosition()) || pos.above().equals(center)) continue;
+            if (!reuseAnchor && (pos.above().equals(p.blockPosition()) || pos.above().equals(center))) continue;
+            if (!anchor && !cover && !support && !mc.level.getBlockState(pos.above().above()).isAir()) continue;
             double dx = pos.getX() + .5 - p.getX(),
                 dz = pos.getZ() + .5 - p.getZ();
             if (!cover && dx * dx + dz * dz < 2.25) continue;
             double cost = x * x + z * z + y * y + .15 * (dx * dx + dz * dz) + (support && !anchor ? 0 : 5);
-            if (cost < score) {
+            if (reuseAnchor) cost -= 10;
+            if (cost < score && Placement.trace(mc, pos, !reuseAnchor && (anchor || cover || !support)) != null) {
                 best = pos;
                 score = cost;
             }
@@ -95,6 +105,7 @@ final class AutoAim {
 
     String prepare(Minecraft mc, Player target, Move move, Step step, BlockPos base, BlockPos anchor) {
         var p = mc.player;
+        placementHit = null;
         if (step != previous) {
             previous = step;
             aim = null;
@@ -160,11 +171,36 @@ final class AutoAim {
                 if (aim == null) return "No usable surface";
             }
             case CRYSTAL -> aim = base;
-            case CHARGE, DETONATE -> {
-                if (step == Step.DETONATE && allyNearby(mc, anchor)) return "Teammate near anchor";
-                aim = anchor;
-            }
+            case CHARGE, DETONATE -> aim = anchor;
             default -> {}
+        }
+        if (aim != null && (step == Step.AIM_HIGH || step == Step.LEDGE)) {
+            look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5);
+            return null;
+        }
+        if (aim != null && Placement.handles(step)) {
+            var kind = mc.level.getBlockState(aim).getBlock();
+            boolean top = switch (step) {
+                case BASE -> move == Move.AIR ||
+                (move == Move.BUTTERFLY && aim.equals(base)) ||
+                (kind != Blocks.OBSIDIAN && kind != Blocks.BEDROCK);
+                case ANCHOR -> kind != Blocks.RESPAWN_ANCHOR;
+                case CONTAINER, COVER -> true;
+                default -> false;
+            };
+            if (
+                (step == Step.ANCHOR || step == Step.CHARGE || step == Step.DETONATE) &&
+                !Placement.anchorsAllowed(mc)
+            ) return "Anchors disabled in Nether";
+            if (step != Step.COVER && step != Step.CONTAINER && allyNearby(mc, aim)) return "Teammate near site";
+            placementHit = Placement.trace(mc, aim, top);
+            if (placementHit == null || (top && !mc.level.getBlockState(aim.above()).isAir())) {
+                aim = null;
+                return "Finding clear face";
+            }
+            var point = placementHit.getLocation();
+            look(p, point.x, point.y, point.z);
+            return null;
         }
         if (aim != null) {
             look(p, aim.getX() + .5, aim.getY() + .99, aim.getZ() + .5);
