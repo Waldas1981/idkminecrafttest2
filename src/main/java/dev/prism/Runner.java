@@ -32,7 +32,7 @@ final class Runner {
     private Player target;
     // Separate from the current move: finishing a combo does not authorize a new opponent.
     private Player locked;
-    private final LockGrace grace = new LockGrace();
+    private final TargetLock selection = new TargetLock();
     private BlockPos digAt, anchor, base;
     private LocalPlayer owner;
     private Move running, lastAuto;
@@ -185,10 +185,14 @@ final class Runner {
         digAt = anchor = base = null;
     }
 
-    void reset() {
+    boolean hasSelection() {
+        return selection.active();
+    }
+
+    // Discard world references and injected controls, but never the selected UUID.
+    void pause() {
         stop();
         locked = null;
-        grace.clear();
         owner = null;
         lastAuto = null;
         cooldown = 0;
@@ -202,7 +206,8 @@ final class Runner {
     }
 
     void shutdown() {
-        reset();
+        pause();
+        selection.clear();
         used.clear();
         attempts.clear();
     }
@@ -258,11 +263,11 @@ final class Runner {
 
     void tick(Minecraft mc, boolean targeting) {
         if (profile.enabled.isEmpty()) {
-            if (owner != null) reset();
+            if (owner != null) pause();
             return;
         }
         if (owner != mc.player) {
-            reset();
+            pause();
             owner = mc.player;
         }
         if (swapWait > 0) swapWait--;
@@ -276,43 +281,49 @@ final class Runner {
         ticks++;
         releaseMovement(mc);
         if (!profile.auto || profile.selected == null || owner.isCreative()) {
-            if (locked != null) reset();
+            if (locked != null) pause();
             monitor(mc);
             return;
         }
-        if (targeting) {
+        if (targeting && selection.active()) {
+            Prism.notify(mc, "Already locked / @ to stop");
+        } else if (targeting) {
             Player picked = AutoAim.pick(mc);
             if (picked == null) {
                 Prism.notify(mc, "No visible player within " + AutoAim.LOCK_RANGE + " blocks");
-            } else if (locked != picked) {
-                stop();
-                cooldown = 0;
+            } else {
+                selection.select(picked.getUUID());
                 attempts.clear();
                 lastAuto = null;
-                locked = picked;
-                grace.clear();
-                Prism.notify(mc, "Locked  /  @ to stop");
+                cooldown = 0;
+                Prism.notify(mc, "Locked / @ to stop");
             }
         }
-        if (running != null && !profile.enabled.contains(running)) {
-            finishAuto();
-            return;
-        }
-        if (locked == null) {
+        if (!selection.active()) {
             monitor(mc);
             return;
         }
-        boolean eligible = mc.level.players().contains(locked) && AutoAim.opponent(owner, locked);
-        var state = grace.update(eligible, owner.distanceToSqr(locked), eligible && owner.hasLineOfSight(locked));
-        if (state != LockGrace.State.TRACK) {
-            // Cancel stale placement/attack steps and release movement immediately. Resume
-            // by planning from the current world, not by replaying an interrupted click.
+        // Re-resolve after respawn or unloading, without falling back to a different player.
+        Player visible = null;
+        for (Player player : mc.level.players()) {
+            if (selection.matches(player.getUUID()) && AutoAim.opponent(owner, player) &&
+                owner.distanceToSqr(player) <= AutoAim.LOCK_RANGE * AutoAim.LOCK_RANGE &&
+                owner.hasLineOfSight(player)) {
+                visible = player;
+                break;
+            }
+        }
+        if (visible != locked) {
             stop();
-            if (state == LockGrace.State.RELEASE) {
-                locked = null;
-                grace.clear();
-                Prism.notify(mc, "Lock lost");
-            } else Prism.notify(mc, "Lock paused / waiting for player");
+            locked = visible;
+            cooldown = 0;
+        }
+        if (locked == null) {
+            if (ticks % 40 == 0) Prism.notify(mc, "Waiting for locked player / @ to stop");
+            return;
+        }
+        if (running != null && !profile.enabled.contains(running)) {
+            finishAuto();
             return;
         }
         if (

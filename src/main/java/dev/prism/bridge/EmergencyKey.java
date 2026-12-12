@@ -17,7 +17,7 @@ abstract class EmergencyKey {
 
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true)
     private void prism$stopKey(long window, int action, KeyEvent event, CallbackInfo ci) {
-        if (action != InputConstants.PRESS || Minecraft.getInstance().player == null) return;
+        if (action != InputConstants.PRESS) return;
         // Resolve the symbol in the current layout, not a fixed US or UK number-row key.
         int symbol = SDLKeyboard.SDL_GetKeyFromScancode(event.key(), SDLKeyboard.SDL_GetModState(), false);
         if (symbol == '+' || event.keycode() == '+') Prism.requestLock(Minecraft.getInstance());

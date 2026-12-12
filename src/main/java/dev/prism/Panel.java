@@ -18,6 +18,7 @@ final class Panel extends Screen {
         MUTED = 0xffa3aec9,
         LILAC = 0xffbbabff;
     private final Profile p;
+    private final Runner runner;
     private final Bindings bindings;
     private final List<Area> areas = new ArrayList<>();
     private int tab, mx, my;
@@ -29,9 +30,10 @@ final class Panel extends Screen {
         }
     }
 
-    Panel(Profile profile, Bindings bindings) {
+    Panel(Profile profile, Bindings bindings, Runner runner) {
         super(Component.literal("Prism"));
         p = profile;
+        this.runner = runner;
         this.bindings = bindings;
     }
 
@@ -210,12 +212,16 @@ final class Panel extends Screen {
                 : p.selected == null
                     ? "Enable a move to start"
                     : "Tap + or " + bindings.lock() + "  /  " + AutoAim.LOCK_RANGE + " blocks";
+        if (runner.hasSelection()) status = "Player locked / @ to stop";
         if (keys && bindings.conflict() == null) status = "Slots: " + bindings.hotbar();
         while (status.length() > 1 && font.width(status) > w - 80) status = status.substring(
             0,
             status.length() - 1
         );
         text(g, status, x + 12, y + h - 17, bindings.conflict() == null ? MINT : 0xffff8877);
-        button(g, "All off", x + w - 63, y + h - 21, 52, false, p::allOff);
+        button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
+            runner.shutdown();
+            p.allOff();
+        });
     }
 }

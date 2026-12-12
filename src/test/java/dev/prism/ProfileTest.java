@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.UUID;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -33,17 +34,34 @@ public final class ProfileTest {
 
     @Test
     void stickyLock() {
-        var grace = new LockGrace();
-        for (int i = 0; i < 40; i++) check(grace.update(true, 16, false) == LockGrace.State.PAUSE);
-        check(grace.update(true, 16, true) == LockGrace.State.TRACK);
-        for (int i = 0; i < 40; i++) check(grace.update(true, 65 * 65, true) == LockGrace.State.PAUSE);
-        check(grace.update(true, 65 * 65, true) == LockGrace.State.RELEASE);
-        grace.clear();
-        check(grace.update(true, 64 * 64, true) == LockGrace.State.TRACK);
-        check(grace.update(true, 69 * 69, true) == LockGrace.State.RELEASE);
-        check(grace.update(false, 4, true) == LockGrace.State.RELEASE);
-        check(Motion.track(179, 0, -174, 12).equals(new Motion.Turn(186, 12, true)));
-        check(Motion.track(0, 0, 100, -55).equals(new Motion.Turn(27, -19, false)));
+        var lock = new TargetLock();
+        UUID first = new UUID(1, 2), other = new UUID(3, 4);
+        check(!lock.active());
+        lock.select(first);
+        for (int tick = 0; tick < 12000; tick++) {
+            lock.select(other);
+            check(!lock.matches(other));
+        }
+        check(lock.matches(new UUID(1, 2)));
+        lock.clear();
+        check(!lock.active() && !lock.matches(first));
+        lock.select(other);
+        check(lock.matches(other));
+    }
+
+    @Test
+    void smoothTracking() {
+        var turn = Motion.track(179, 0, -174, 12);
+        check(turn.yaw() > 179 && turn.yaw() < 186 && turn.pitch() > 0 && turn.pitch() < 12);
+        turn = Motion.track(0, 0, 100, -55);
+        check(!turn.aligned() && Math.hypot(turn.yaw(), turn.pitch()) <= 18.001);
+        for (int i = 0; i < 20; i++) {
+            var next = Motion.track(turn.yaw(), turn.pitch(), 100, -55);
+            check(next.yaw() >= turn.yaw() && next.yaw() <= 100);
+            check(next.pitch() <= turn.pitch() && next.pitch() >= -55);
+            turn = next;
+        }
+        check(turn.aligned() && turn.yaw() == 100 && turn.pitch() == -55);
     }
 
     @Test

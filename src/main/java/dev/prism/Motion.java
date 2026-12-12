@@ -22,16 +22,15 @@ final class Motion {
         return new Turn((float) (yaw + dx), (float) (pitch + dy), Math.hypot(horizontal - dx, vertical - dy) <= 3);
     }
 
-    // Follow small changes without a trailing error. Large turns (including returns
-    // from block placement) remain bounded and always take the shortest yaw path.
+    // Ease into the target along one arc, rather than snapping each axis independently.
     static Turn track(float yaw, float pitch, double desiredYaw, double desiredPitch) {
         double dx = yawError(yaw, desiredYaw);
         double dy = Math.clamp(desiredPitch, -90, 90) - pitch;
-        return new Turn(
-            (float) (yaw + Math.clamp(dx, -27, 27)),
-            (float) (pitch + Math.clamp(dy, -19, 19)),
-            Math.abs(dx) <= 27 && Math.abs(dy) <= 19
-        );
+        double distance = Math.hypot(dx, dy);
+        if (distance == 0) return new Turn(yaw, pitch, true);
+        double step = ease(distance, 18);
+        double fraction = step / distance;
+        return new Turn((float) (yaw + dx * fraction), (float) (pitch + dy * fraction), distance - step <= 2);
     }
 
     // Break near ties in site selection without outweighing an existing usable base.

@@ -41,15 +41,19 @@ public final class Prism implements ClientModInitializer {
     // Called on the client input thread, before the next vanilla input update or runner tick.
     public static boolean emergencyStop(Minecraft mc) {
         Prism client = activeClient;
-        if (client == null || mc.player == null) return false;
+        if (client == null || (mc.player == null && !client.runner.hasSelection())) return false;
         Profile p = client.profile;
-        if (!p.auto && !p.walk && !p.combo && p.enabled.isEmpty() && !client.rightHand.busy()) return false;
+        if (
+            !p.auto && !p.walk && !p.combo && p.enabled.isEmpty() &&
+            !client.rightHand.busy() && !client.runner.hasSelection()
+        ) return false;
         client.plusPressed = false;
         p.allOff();
         client.runner.shutdown();
         client.rightHand.cancel(mc);
         if (mc.gui.screen() instanceof Panel panel) panel.onClose();
-        notify(mc, p.save() ? "All off" : "All off - settings not saved");
+        boolean saved = p.save();
+        if (mc.player != null) notify(mc, saved ? "All off" : "All off - settings not saved");
         return true;
     }
 
@@ -74,7 +78,7 @@ public final class Prism implements ClientModInitializer {
             mc.player.isSpectator() ||
             SDLKeyboard.SDL_GetKeyboardFocus() == 0
         ) {
-            runner.reset();
+            runner.pause();
             rightHand.clear();
             return;
         }
@@ -83,13 +87,13 @@ public final class Prism implements ClientModInitializer {
             return;
         }
         if (mc.gui.screen() != null) {
-            runner.reset();
+            runner.pause();
             return;
         }
         if (menu) {
             rightHand.clear();
-            runner.reset();
-            mc.gui.setScreen(new Panel(profile, Bindings.scan(mc.options, target)));
+            runner.pause();
+            mc.gui.setScreen(new Panel(profile, Bindings.scan(mc.options, target), runner));
         } else {
             boolean active = runner.automatic();
             if (!instant && !mapped && rightHand.begin(mc, profile)) {
@@ -99,7 +103,7 @@ public final class Prism implements ClientModInitializer {
             if (mapped && !instant) {
                 String conflict = Bindings.conflict(mc.options, target);
                 if (conflict != null) {
-                    runner.reset();
+                    runner.pause();
                     notify(mc, conflict + " / Rebind in Controls");
                     return;
                 }
