@@ -377,17 +377,17 @@ final class Runner {
             case TOTEM -> {
                 if (!equipOffhand(mc)) return "Need a totem in your inventory";
             }
-            case SHIELD -> {
+            case RAISE_SHIELD -> {
                 if (!equipAny(mc, Items.SHIELD)) return "Need shield";
                 clicks.prism$use();
                 press(mc.options.keyUse);
             }
-            case APPLE -> {
+            case EAT_APPLE -> {
                 if (!equipAny(mc, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)) return "Need apple";
                 clicks.prism$use();
                 press(mc.options.keyUse);
             }
-            case RAIL -> {
+            case PLACE_RAIL -> {
                 if (rail == null) rail = CartSite.find(mc, target);
                 if (rail == null) return "Need clear ground";
                 if (!material(mc, Items.RAIL)) return "Need rails";
@@ -400,7 +400,7 @@ final class Runner {
                 pendingRail = new Placement(rail.above());
                 pendingUntil = ticks + 20;
             }
-            case CART -> {
+            case PLACE_CART -> {
                 if (rail == null) return "No rail";
                 var pos = rail.above();
                 if (mc.level.getBlockState(pos).getBlock() != Blocks.RAIL) return "Waiting for rail";
@@ -412,7 +412,7 @@ final class Runner {
                     return "Minecart refused";
                 }
             }
-            case IGNITE -> {
+            case IGNITE_CART -> {
                 Entity cart = cart(mc);
                 if (cart == null) return "Waiting for minecart";
                 if (!AutoAim.faceEntity(p, cart)) return "Turning to minecart";
