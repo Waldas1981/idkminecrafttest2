@@ -10,6 +10,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -48,7 +49,7 @@ final class Runner {
     private int pendingUntil;
     private boolean sprinted;
     private Brain.Act act = Brain.Act.IDLE;
-    private int kills, deaths, webTries, toolSwaps, webEscapes;
+    private int kills, deaths, webTries, toolSwaps, webEscapes, mineTries;
     private boolean breaking, dead;
     private UUID credited;
 
@@ -148,6 +149,7 @@ final class Runner {
         webFallback = false;
         breaking = false;
         webTries = 0;
+        mineTries = 0;
         act = Brain.Act.IDLE;
         lastPrompt = null;
     }
@@ -213,9 +215,19 @@ final class Runner {
         }
         AutoAim.faceBlock(owner, new Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5));
         if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
+            // Standing inside the web puts the eye inside it, so the crosshair never hits.
+            // After a moment, drive the break directly instead of staring at it.
+            if (++mineTries > 30) {
+                mc.gameMode.startDestroyBlock(pos, Direction.UP);
+                mc.gameMode.continueDestroyBlock(pos, Direction.UP);
+                breaking = true;
+                say(mc, "Mining the web directly");
+                return true;
+            }
             say(mc, "Breaking cobweb");
             return true;
         }
+        mineTries = 0;
         press(mc.options.keyAttack);
         breaking = true;
         if (webTries++ == 0) webEscapes++;
