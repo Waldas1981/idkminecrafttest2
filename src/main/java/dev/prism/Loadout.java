@@ -1,5 +1,7 @@
 package dev.prism;
 
+import static dev.prism.Move.*;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -105,7 +107,7 @@ final class Loadout {
             case ESCAPE -> pearl;
             case TURTLE -> turtle;
             case WEB, WEB_HIT -> web;
-            case AUTO_SHIELD, WEB_ESCAPE -> true;
+            case AUTO_SHIELD, WEB_ESCAPE, AUTO_TOOL, WATER_MLG, PATH_CLEAR -> true;
             case CART -> rail && cart;
             case CART_COMBO -> rail && cart && sword;
         };
