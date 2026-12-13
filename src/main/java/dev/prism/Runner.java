@@ -233,13 +233,14 @@ final class Runner {
                 guard(mc);
                 return;
             }
-            if (owner.distanceToSqr(target) > REACH * REACH) {
-                if (critical()) {
-                    guard(mc);
-                    say(mc, "Holding back");
-                } else if (!approach(mc)) say(mc, "Move into reach");
+            // Recovery moves do not need reach, so low health still heals or backs off.
+            if (owner.distanceToSqr(target) > REACH * REACH && !critical()) {
+                if (!approach(mc)) say(mc, "Move into reach");
                 else guard(mc);
                 return;
+            }
+            if (critical() && owner.distanceToSqr(target) > REACH * REACH) {
+                say(mc, "Low health - keeping distance");
             }
             running = choose(mc);
             if (running == null) {
