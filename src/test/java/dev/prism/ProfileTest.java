@@ -100,6 +100,7 @@ public final class ProfileTest {
         check(loaded.auto && loaded.walk && loaded.combo && loaded.attacksReady());
         loaded.all();
         check(loaded.allReady() && loaded.enabled.contains(GAP) && loaded.enabled.contains(SHIELD));
+        check(!loaded.enabled.contains(STRIKE));
         loaded.delay = 4;
         loaded.variation = 2;
         loaded.eatBelow = 70;

@@ -10,7 +10,7 @@ import java.util.UUID;
 final class Engagement {
 
     static final int TICKS = 120;
-    static final double KEEP = 24.0;
+    static final double KEEP = 64.0;
 
     enum State {
         TRACK,

@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -23,8 +24,21 @@ public final class Prism implements ClientModInitializer {
         var group = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("prism", "controls"));
         left = key("left", KEY_LBRACKET, group);
         right = key("right", KEY_RBRACKET, group);
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("prism", "status"), new Hud());
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         activeClient = this;
+    }
+
+    static Prism active() {
+        return activeClient;
+    }
+
+    Profile profile() {
+        return profile;
+    }
+
+    Runner runner() {
+        return runner;
     }
 
     private KeyMapping key(String name, int code, KeyMapping.Category group) {

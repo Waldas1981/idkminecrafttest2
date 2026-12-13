@@ -12,6 +12,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
@@ -41,7 +42,7 @@ final class Runner {
     private LocalPlayer owner;
     private BlockPos site;
     private Placement pendingBlock;
-    private boolean consumeStarted, hadTotem;
+    private boolean consumeStarted, hadTotem, webFallback;
     private int popWindow;
     private int pendingUntil;
     private boolean sprinted;
@@ -58,6 +59,26 @@ final class Runner {
         return engagement.active();
     }
 
+    Player target() {
+        return target;
+    }
+
+    Move move() {
+        return running;
+    }
+
+    String phase() {
+        if (!profile.auto) return "Paused";
+        if (!engagement.active()) return profile.handsFree ? "Scanning" : "Idle";
+        if (running != null) return critical() ? "Recovering" : "Fighting";
+        if (target != null && owner != null && owner.distanceToSqr(target) > REACH * REACH) return "Chasing";
+        return "Ready";
+    }
+
+    String line() {
+        return lastPrompt;
+    }
+
     private void finish(Minecraft mc) {
         endWalk(mc);
         lastMove = running;
@@ -66,6 +87,7 @@ final class Runner {
         wait = 0;
         stalled = 0;
         consumeStarted = false;
+        webFallback = false;
         pendingBlock = null;
         site = null;
         cooldown = profile.fast ? 0 : 4 + profile.waitTicks();
@@ -98,6 +120,7 @@ final class Runner {
         pendingBlock = null;
         site = null;
         consumeStarted = false;
+        webFallback = false;
         lastPrompt = null;
     }
 
@@ -237,7 +260,12 @@ final class Runner {
             stop(mc);
             target = remembered;
         }
-        if (profile.assist) AutoAim.track(owner, target);
+        if (profile.assist) {
+            boolean head =
+                running == CRIT || running == CRIT_CHAIN || running == MACE_SMASH || running == MACE_SWORD;
+            if (head) AutoAim.trackHead(owner, target);
+            else AutoAim.track(owner, target);
+        }
         autoMove(mc);
         if (running == null) {
             if (cooldown > 0) {
@@ -263,12 +291,12 @@ final class Runner {
             stalled = 0;
             site = null;
             pendingBlock = null;
-            attempts.put(running, ticks);
+            if (running != STRIKE) attempts.put(running, ticks);
             lastPrompt = null;
             say(mc, running.label);
         }
         Move move = running;
-        if (!profile.enabled.contains(move)) {
+        if (!profile.enabled.contains(move) && move != STRIKE) {
             finish(mc);
             return;
         }
@@ -326,17 +354,20 @@ final class Runner {
     private Move choose(Minecraft mc, boolean far) {
         if (profile.combo) {
             Loadout kit = new Loadout(mc);
-            return situation().best(
+            Move best = situation().best(
                 profile.enabled,
                 m -> (!far || recovery(m)) && used.getOrDefault(m, 0) <= ticks && kit.ready(m),
                 attempts
             );
+            if (best == null && !far && kit.ready(STRIKE)) best = STRIKE;
+            return best;
         }
         Move candidate = lastMove == null ? profile.selected : profile.nextAfter(lastMove);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
             if ((!far || recovery(candidate)) && used.getOrDefault(candidate, 0) <= ticks) return candidate;
             candidate = profile.nextAfter(candidate);
         }
+        if (!far && new Loadout(mc).ready(STRIKE)) return STRIKE;
         return null;
     }
 
@@ -374,8 +405,22 @@ final class Runner {
     }
 
     // Hands-free movement: close in, space at low health, circle in reach, jump obstacles.
+    private boolean minecart(Minecraft mc) {
+        for (Entity entity : mc.level.entitiesForRendering()) {
+            if (entity == owner || entity instanceof Player || !entity.isAlive() || entity.isRemoved()) continue;
+            if (entity.getType() != EntityType.TNT_MINECART) continue;
+            if (entity.distanceToSqr(owner) < 16) return true;
+        }
+        return false;
+    }
+
     private void autoMove(Minecraft mc) {
         if (!profile.walk || target == null || owner == null) return;
+        if (minecart(mc)) {
+            if (Footing.clear(mc, true)) press(mc.options.keyDown);
+            say(mc, "TNT minecart - backing off");
+            return;
+        }
         double distance = Math.hypot(target.getX() - owner.getX(), target.getZ() - owner.getZ());
         boolean forward = false, backward = false, left = false, right = false;
         if (critical()) {
@@ -606,15 +651,24 @@ final class Runner {
             }
             case PLACE_WEB -> {
                 // Cobwebs have no collision, so the block under the player is a valid site.
-                var feet = target.blockPosition().below();
-                if (site == null || !site.equals(feet)) site = CartSite.findFeet(mc, target);
-                if (site == null) site = CartSite.find(mc, target);
+                if (webFallback) {
+                    if (site == null) site = CartSite.find(mc, target);
+                } else site = CartSite.findFeet(mc, target);
+                if (site == null && !webFallback) {
+                    webFallback = true;
+                    site = CartSite.find(mc, target);
+                }
                 if (site == null) return "Need clear ground";
                 if (!material(mc, Items.COBWEB)) return "Need cobwebs";
                 var face = Placement.trace(mc, site, true);
                 if (face == null) return "Turn to the ground";
                 if (!AutoAim.faceBlock(p, face.getLocation())) return "Turning to ground";
                 if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, face).consumesAction()) {
+                    if (!webFallback) {
+                        webFallback = true;
+                        site = null;
+                        return "Trying ground beside";
+                    }
                     return "Web refused";
                 }
                 pendingBlock = new Placement(site.above(), Blocks.COBWEB);

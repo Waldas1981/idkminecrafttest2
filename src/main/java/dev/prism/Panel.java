@@ -141,7 +141,7 @@ final class Panel extends Screen {
                 ? "Hands-free: aim at a player once to start"
                 : "Hold Attack while your crosshair is on a player";
         for (Move m : Move.values())
-            if (m.section == tab) {
+            if (m.section == tab && !m.internal()) {
                 int a = x + 9 + (n % 3) * cw,
                     b = y + 54 + (n / 3) * rh;
                 n++;

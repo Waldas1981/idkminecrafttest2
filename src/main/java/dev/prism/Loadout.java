@@ -93,7 +93,7 @@ final class Loadout {
 
     boolean ready(Move move) {
         return switch (move) {
-            case SWORD_COMBO, KNOCKBACK, CRIT, CRIT_CHAIN, W_TAP, BACKSTEP, STRAFE -> sword;
+            case STRIKE, SWORD_COMBO, KNOCKBACK, CRIT, CRIT_CHAIN, W_TAP, BACKSTEP, STRAFE -> sword;
             case SHIELD_BREAK -> axe && sword;
             case MACE_SMASH -> mace;
             case MACE_SWORD -> mace && sword;

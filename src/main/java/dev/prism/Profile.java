@@ -99,19 +99,21 @@ final class Profile {
 
     boolean allReady() {
         if (!attacksReady()) return false;
-        for (Move move : Move.values()) if (!move.passive() && !enabled.contains(move)) return false;
+        for (Move move : Move.values()) {
+            if (!move.passive() && !move.internal() && !enabled.contains(move)) return false;
+        }
         return true;
     }
 
     void all() {
         attacks();
-        for (Move move : Move.values()) enabled.add(move);
+        for (Move move : Move.values()) if (!move.internal()) enabled.add(move);
     }
 
     // One-click setup from what the player actually carries.
     void matchKit(java.util.function.Predicate<Move> ready) {
         for (Move move : Move.values()) {
-            if (!move.passive() && ready.test(move)) enabled.add(move);
+            if (!move.passive() && !move.internal() && ready.test(move)) enabled.add(move);
         }
         enabled.add(Move.AUTO_SHIELD);
         enabled.add(Move.WEB_ESCAPE);
@@ -134,7 +136,7 @@ final class Profile {
         int start = last == null ? 0 : last.ordinal() + 1;
         for (int i = 0; i < all.length; i++) {
             Move m = all[(start + i) % all.length];
-            if (!m.passive() && enabled.contains(m)) return m;
+            if (!m.passive() && !m.internal() && enabled.contains(m)) return m;
         }
         return null;
     }

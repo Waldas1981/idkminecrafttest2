@@ -2,11 +2,15 @@
 
 Prism is a client-side Fabric mod that chains melee attack sequences against the player you aim at, with shield, potion, apple, cobweb, sprint, crit and movement techniques. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
 
-## Install Prism 2.5
+## Install Prism 2.6
 
 1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
 2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first.
 3. Test in a private world first. Settings are stored in `config/prism.properties`.
+
+## HUD
+
+A small readout in the top-left shows the current state (Scanning, Chasing, Fighting, Recovering), the target's name, health and distance, the active move, and your own health. It hides while a screen is open.
 
 ## Quick start
 
@@ -19,8 +23,8 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * **Fast: ON** swings again as soon as the attack cooldown allows instead of waiting on the action delay. The cooldown is still a hard limit, so this is the true fastest swing rate the game permits.
 * Once started, Prism keeps that same player for **5 seconds** after they break line of sight, leave reach or you look away. It attacks again as soon as they are back within **8 blocks**. After that grace it stops and waits for a new crosshair pick.
 * Looking at a different player switches immediately. `@` stops at once.
-* **Hands ON** (the default for a fresh install) needs no keyboard at all. Prism scans up to **32 blocks** for the **lowest-health visible player**, aims, walks, sprints, circles, jumps obstacles and attacks, chasing up to 24 blocks before giving up. **Hands OFF** needs Attack held, as before.
-* **Reach is the game's, not ours.** Prism closes the distance from up to 32 blocks but every hit still lands only inside vanilla attack reach (about 3 blocks), because the server validates it. Nothing here can legally extend that.
+* **Hands ON** (the default for a fresh install) needs no keyboard at all. Prism scans up to **100 blocks** for the **lowest-health visible player**, aims, walks, sprints, circles, jumps obstacles and attacks, and keeps chasing up to 64 blocks before giving up. **Hands OFF** needs Attack held, as before.
+* **Reach is the game's, not ours.** Prism can detect a player 100 blocks away and chase, but every hit still lands only inside vanilla attack reach (about 3 blocks), because the server validates it. Nothing here can legally extend that.
 * **Assist ON** eases the view onto the engaged player, so hits keep landing while hands-free. **Assist OFF** leaves the camera to you; retention still works, but hits only land when you aim.
 
 ## Moves
@@ -68,7 +72,8 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * **Match kit** scans your whole inventory and enables every move it can run, plus Auto shield and Break cobweb. **All moves** enables everything.
 * Prism takes items from storage slots 9–35 into an empty hotbar slot, and if the bar is full it swaps into the currently held slot instead of giving up. Auto shield uses a shield already in your hand or pulls one from storage.
 * **Keybinds are scanned, not assumed:** Prism presses your own Use, Attack, Jump, Sneak and movement keys, and the panel footer shows the scanned Use/Attack/Jump/Sneak binds. Equip and placement use direct slot selection and game interactions rather than simulated number keys.
-* **Walk: ON** drives movement: it sprints into range, circles the player instead of standing still, jumps when blocked or when the player is above, and backs away at low health. You do not need to press movement keys.
+* **Walk: ON** drives movement: it sprints into range, circles the player instead of standing still, jumps when blocked or when the player is above, and backs away at low health. It ignores short ledges only when the ground is solid and free of lava, fire, magma, cactus, powder snow, campfires and berry bushes. You do not need to press movement keys.
+* Prism also backs out of range when a **TNT minecart** is within four blocks of you.
 * **Delay** is 1–10 client ticks plus 0–5 random ticks per action. Jumps and shield holds use short fixed holds. This changes pacing only; it is not an anti-cheat guarantee.
 
 ## Limits

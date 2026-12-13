@@ -26,6 +26,7 @@ enum Step {
 }
 
 enum Move {
+    STRIKE(0, "Strike", "Basic charged sword hit", SWITCH_SWORD, HIT),
     SWORD_COMBO(0, "Sword combo", "Three hits with a sprint reset", SWITCH_SWORD, HIT, SPRINT_HIT, HIT),
     KNOCKBACK(0, "Knockback", "Sprint hit, then a follow-up", SWITCH_SWORD, SPRINT_HIT, HIT),
     CRIT(0, "Jump crit", "Jump and swing while falling", SWITCH_SWORD, JUMP, FALL, HIT),
@@ -66,5 +67,10 @@ enum Move {
 
     boolean passive() {
         return this == OFFHAND || this == AUTO_SHIELD || this == WEB_ESCAPE;
+    }
+
+    // Never shown or enabled: only fills the gap when nothing else is ready.
+    boolean internal() {
+        return this == STRIKE;
     }
 }

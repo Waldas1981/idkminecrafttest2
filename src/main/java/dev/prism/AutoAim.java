@@ -24,6 +24,11 @@ final class AutoAim {
         );
     }
 
+    static boolean trackHead(LocalPlayer p, Player target) {
+        var eye = target.getEyePosition();
+        return look(p, eye.x, eye.y, eye.z, true);
+    }
+
     static boolean track(LocalPlayer p, Player target) {
         var center = target.getBoundingBox().getCenter();
         return look(p, center.x, center.y, center.z, true);
@@ -39,7 +44,7 @@ final class AutoAim {
         return look(p, center.x, center.y, center.z, false);
     }
 
-    static final double SCAN = 32;
+    static final double SCAN = 100;
 
     // Prefer the lowest-health visible player, then the closest. Never a teammate check.
     static Player weakest(Minecraft mc, double range) {
