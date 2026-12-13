@@ -248,11 +248,11 @@ final class Runner {
         index++;
         wait = switch (step) {
             case JUMP -> 2;
-            case BACKSTEP -> 3;
-            case STRAFE -> 1;
-            case CROUCH -> 2;
+            case STEP_BACK -> 3;
+            case STEP_SIDE -> 1;
+            case STEP_SNEAK -> 2;
             case RAISE_SHIELD -> 5;
-            case RETREAT -> 2;
+            case STEP_AWAY -> 2;
             default -> profile.waitTicks();
         };
         if (index == move.steps.length) {
@@ -445,16 +445,16 @@ final class Runner {
                 press(mc.options.keyUse);
                 shieldHold = 5;
             }
-            case BACKSTEP -> {
+            case STEP_BACK -> {
                 if (!Footing.clear(mc, true)) return "No room behind";
                 press(mc.options.keyDown);
             }
-            case STRAFE -> {
+            case STEP_SIDE -> {
                 strafeRight = !strafeRight;
                 press(strafeRight ? mc.options.keyRight : mc.options.keyLeft);
             }
-            case CROUCH -> press(mc.options.keyShift);
-            case RETREAT -> {
+            case STEP_SNEAK -> press(mc.options.keyShift);
+            case STEP_AWAY -> {
                 if (owner.distanceToSqr(target) > 25) return null;
                 if (!Footing.clear(mc, true)) return "No room behind";
                 press(mc.options.keyDown);
