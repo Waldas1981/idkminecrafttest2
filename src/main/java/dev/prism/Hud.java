@@ -19,7 +19,7 @@ final class Hud implements HudElement {
         Minecraft mc = Minecraft.getInstance();
         Prism client = Prism.active();
         if (client == null || mc.player == null || mc.level == null || mc.gui.screen() != null) return;
-        if (mc.options.hideGui) return;
+        if (mc.gui.hud.isHidden()) return;
         Profile profile = client.profile();
         Runner runner = client.runner();
         var font = mc.font;

@@ -12,7 +12,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Item;
@@ -408,7 +407,9 @@ final class Runner {
     private boolean minecart(Minecraft mc) {
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (entity == owner || entity instanceof Player || !entity.isAlive() || entity.isRemoved()) continue;
-            if (entity.getType() != EntityType.TNT_MINECART) continue;
+            // Minecarts are small, low entities; items are far smaller and mobs are taller.
+            var box = entity.getBoundingBox();
+            if (box.getXsize() < .6 || box.getYsize() > 1.2) continue;
             if (entity.distanceToSqr(owner) < 16) return true;
         }
         return false;
