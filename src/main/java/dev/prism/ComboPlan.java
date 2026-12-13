@@ -42,7 +42,7 @@ final class ComboPlan {
                 case GAP -> 175;
                 case HEAL -> 172;
                 case RETREAT -> 168;
-                case ESCAPE -> 162;
+                case ESCAPE -> 180;
                 case TURTLE -> 140;
                 case GUARD, SHIELD -> 130;
                 case CROUCH -> 60;

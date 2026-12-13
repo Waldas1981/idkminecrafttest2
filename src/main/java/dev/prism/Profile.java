@@ -10,7 +10,7 @@ final class Profile {
     final EnumSet<Move> enabled = EnumSet.noneOf(Move.class);
     Move selected;
     boolean assist = true;
-    boolean handsFree = false;
+    boolean handsFree = true;
     boolean fast = true;
     boolean auto = true,
         walk = true,

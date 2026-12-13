@@ -39,6 +39,31 @@ final class AutoAim {
         return look(p, center.x, center.y, center.z, false);
     }
 
+    static Player nearest(Minecraft mc, double range) {
+        var self = mc.player;
+        Player best = null;
+        double nearest = range * range;
+        for (Player other : mc.level.players()) {
+            if (!opponent(self, other) || !self.hasLineOfSight(other)) continue;
+            double distance = self.distanceToSqr(other);
+            if (distance < nearest) {
+                nearest = distance;
+                best = other;
+            }
+        }
+        return best;
+    }
+
+    static boolean faceEscape(LocalPlayer p, Player target) {
+        double dx = p.getX() - target.getX(),
+            dz = p.getZ() - target.getZ();
+        double yaw = dx == 0 && dz == 0 ? p.getYRot() : Math.toDegrees(Math.atan2(-dx, dz));
+        var turn = Motion.turn(p.getYRot(), p.getXRot(), yaw, 70);
+        p.setYRot(turn.yaw());
+        p.setXRot(turn.pitch());
+        return turn.aligned();
+    }
+
     static boolean faceDown(LocalPlayer p) {
         var turn = Motion.turn(p.getYRot(), p.getXRot(), p.getYRot(), 80);
         p.setYRot(turn.yaw());

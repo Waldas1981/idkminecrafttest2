@@ -196,6 +196,10 @@ final class Runner {
             stop(mc);
             return;
         }
+        if (!engagement.active() && profile.handsFree) {
+            Player nearest = AutoAim.nearest(mc, Engagement.KEEP);
+            if (nearest != null) engagement.aim(nearest.getUUID());
+        }
         if (!engagement.active()) {
             stop(mc);
             return;
@@ -227,6 +231,7 @@ final class Runner {
             target = remembered;
         }
         if (profile.assist) AutoAim.track(owner, target);
+        autoMove(mc);
         if (running == null) {
             if (cooldown > 0) {
                 cooldown--;
@@ -235,8 +240,8 @@ final class Runner {
             }
             // Recovery moves do not need reach, so low health still heals or backs off.
             if (owner.distanceToSqr(target) > REACH * REACH && !critical()) {
-                if (!approach(mc)) say(mc, "Move into reach");
-                else guard(mc);
+                say(mc, "Closing distance");
+                guard(mc);
                 return;
             }
             if (critical() && owner.distanceToSqr(target) > REACH * REACH) {
@@ -247,7 +252,6 @@ final class Runner {
                 cooldown = 3;
                 return;
             }
-            endWalk(mc);
             index = 0;
             wait = 0;
             stalled = 0;
@@ -346,23 +350,34 @@ final class Runner {
         );
     }
 
-    private boolean approach(Minecraft mc) {
-        double dx = target.getX() - owner.getX(),
-            dz = target.getZ() - owner.getZ();
-        double heading = Math.toDegrees(Math.atan2(-dx, dz));
-        if (profile.assist) AutoAim.face(owner, target);
-        boolean ahead = Math.abs(Motion.yawError(owner.getYRot(), heading)) < 20;
-        boolean clear = !mc.options.keyDown.isDown() && Footing.clear(mc, false);
-        if (!profile.walk || !ahead || !clear) {
-            endWalk(mc);
-            return false;
+    // Hands-free movement: close in, space at low health, circle in reach, jump obstacles.
+    private void autoMove(Minecraft mc) {
+        if (!profile.walk || target == null || owner == null) return;
+        double distance = Math.hypot(target.getX() - owner.getX(), target.getZ() - owner.getZ());
+        boolean forward = false, backward = false, left = false, right = false;
+        if (critical()) {
+            backward = distance < 5.5 && Footing.clear(mc, true) && !mc.options.keyUp.isDown();
+        } else if (distance > 2.5) {
+            forward = Footing.clear(mc, false) && !mc.options.keyDown.isDown();
+        } else if (distance < 1.2) {
+            backward = Footing.clear(mc, true);
+        } else if (Footing.clear(mc, false)) {
+            left = (ticks / 25) % 2 == 0;
+            right = !left;
         }
-        press(mc.options.keyUp);
-        if (!owner.isSprinting()) {
-            owner.setSprinting(true);
-            sprinted = true;
+        if (forward) {
+            press(mc.options.keyUp);
+            if (!owner.isSprinting()) {
+                owner.setSprinting(true);
+                sprinted = true;
+            }
+        } else if (pressed.remove(mc.options.keyUp)) mc.options.keyUp.setDown(false);
+        if (backward) press(mc.options.keyDown);
+        if (left) press(mc.options.keyLeft);
+        if (right) press(mc.options.keyRight);
+        if (owner.onGround() && (owner.horizontalCollision || target.getY() - owner.getY() > .8)) {
+            press(mc.options.keyJump);
         }
-        return true;
     }
 
     private boolean equipOffhand(Minecraft mc) {
@@ -520,7 +535,8 @@ final class Runner {
             }
             case PEARL -> {
                 if (!material(mc, Items.ENDER_PEARL)) return "Need pearl";
-                if (!AutoAim.faceDown(p)) return "Looking down";
+                if (target != null && !AutoAim.faceEscape(p, target)) return "Turning away";
+                else if (target == null && !AutoAim.faceDown(p)) return "Looking down";
                 clicks.prism$use();
             }
             case EAT, DRINK -> {
@@ -554,6 +570,21 @@ final class Runner {
                     return "Rail refused";
                 }
                 pendingBlock = new Placement(site.above(), Blocks.RAIL);
+                pendingUntil = ticks + 20;
+            }
+            case PLACE_WEB -> {
+                // Cobwebs have no collision, so the block under the player is a valid site.
+                if (site == null) site = CartSite.findFeet(mc, target);
+                if (site == null) site = CartSite.find(mc, target);
+                if (site == null) return "Need clear ground";
+                if (!material(mc, Items.COBWEB)) return "Need cobwebs";
+                var face = Placement.trace(mc, site, true);
+                if (face == null) return "Turn to the ground";
+                if (!AutoAim.faceBlock(p, face.getLocation())) return "Turning to ground";
+                if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, face).consumesAction()) {
+                    return "Web refused";
+                }
+                pendingBlock = new Placement(site.above(), Blocks.COBWEB);
                 pendingUntil = ticks + 20;
             }
             case PLACE_CART -> {
