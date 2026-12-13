@@ -61,7 +61,7 @@ public final class ProfileTest {
         check(healthy.score(CART) > 0);
         check(new ComboPlan(true, false, false, false, false).score(CRIT) == 0);
         check(new ComboPlan(true, false, false, false, false).score(CART) > 0);
-        check(!new ComboPlan(false, true, false, true, false).score(CRIT) < 1_000);
+        check(new ComboPlan(false, true, false, true, false).score(CRIT) < 1_000);
     }
 
     @Test
