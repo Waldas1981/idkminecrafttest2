@@ -230,7 +230,6 @@ final class Runner {
         mineTries = 0;
         press(mc.options.keyAttack);
         breaking = true;
-        if (webTries++ == 0) webEscapes++;
         say(mc, "Breaking cobweb with " + Tools.label(mc));
         return true;
     }
@@ -271,13 +270,27 @@ final class Runner {
         if (profile.auto && profile.enabled.contains(WEB_ESCAPE)) {
             BlockPos stuck = web(mc);
             if (stuck != null) {
-                stop(mc);
+                // A half-eaten apple is worse than a slow escape: finish the heal first.
+                if (hurt() && consuming(mc)) {
+                    press(mc.options.keyUse);
+                    say(mc, "Finishing the heal, then breaking out");
+                    act = Brain.Act.BREAKOUT;
+                    return;
+                }
+                running = null;
+                index = wait = stalled = 0;
+                shieldHold = 0;
+                pendingBlock = null;
+                site = null;
+                release(mc);
                 breaking = true;
-                webTries = 0;
-                if (!escapeWeb(mc, stuck)) webTries = 0;
+                mineTries = 0;
+                if (webTries++ == 0) webEscapes++;
+                escapeWeb(mc, stuck);
                 act = Brain.Act.BREAKOUT;
                 return;
             }
+            webTries = 0;
         }
         if (profile.auto && profile.enabled.contains(WATER_MLG) && clutch(mc)) {
             act = Brain.Act.MLG;
@@ -524,6 +537,12 @@ final class Runner {
         if (!mc.gameMode.useItemOn(owner, InteractionHand.MAIN_HAND, face).consumesAction()) return false;
         say(mc, "Water clutch");
         return true;
+    }
+
+    private boolean consuming(Minecraft mc) {
+        if (!owner.isUsingItem()) return false;
+        var item = owner.getUseItem().getItem();
+        return item == Items.GOLDEN_APPLE || item == Items.ENCHANTED_GOLDEN_APPLE || item == Items.POTION;
     }
 
     private Brain.Scene scene(Minecraft mc) {
