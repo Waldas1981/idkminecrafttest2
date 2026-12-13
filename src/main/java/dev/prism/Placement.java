@@ -4,15 +4,16 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/** A rail placement is accepted only after the client world shows it. */
-record Placement(BlockPos rail) {
+/** A placement is accepted only after the expected block is visible in the client world. */
+record Placement(BlockPos pos, Block block) {
     boolean confirmed(Minecraft mc) {
-        return mc.level.getBlockState(rail).getBlock() == Blocks.RAIL;
+        return mc.level.getBlockState(pos).getBlock() == block;
     }
 
     // Trace to just inside a surface. A neighboring block in front invalidates the candidate.

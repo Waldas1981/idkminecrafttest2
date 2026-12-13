@@ -12,14 +12,16 @@ enum Step {
     SWITCH_AXE,
     TOTEM,
     RAISE_SHIELD,
-    EAT_APPLE,
+    EAT,
+    DRINK,
+    PLACE_RAIL,
+    PLACE_CART,
+    PLACE_WEB,
+    IGNITE_CART,
     STEP_BACK,
     STEP_SIDE,
     STEP_SNEAK,
     STEP_AWAY,
-    PLACE_RAIL,
-    PLACE_CART,
-    IGNITE_CART,
 }
 
 enum Move {
@@ -36,12 +38,18 @@ enum Move {
     MACE_SWORD(1, "Mace > sword", "Mace smash, then a sword follow-up", SWITCH_MACE, JUMP, FALL, HIT, SWITCH_SWORD, HIT),
     CART(2, "TNT minecart", "Rail, TNT minecart, then detonate it", PLACE_RAIL, PLACE_CART, IGNITE_CART),
     CART_COMBO(2, "Cart > sword", "Rail, cart, detonate, sword hit", PLACE_RAIL, PLACE_CART, IGNITE_CART, SWITCH_SWORD, HIT),
+    WEB(2, "Cobweb", "Place a cobweb on clear ground beside the player", PLACE_WEB),
+    WEB_HIT(2, "Web > hit", "Cobweb, then hit the player", PLACE_WEB, SWITCH_SWORD, HIT),
     SHIELD(3, "Shield", "Raise a shield and hold it", RAISE_SHIELD),
     GUARD(3, "Guard", "Shield, crouch, then strike", RAISE_SHIELD, STEP_SNEAK, HIT),
     CROUCH(3, "Crouch tap", "Crouch, then hit", STEP_SNEAK, HIT),
     RETREAT(3, "Back off", "Walk backwards out of reach", STEP_AWAY),
+    GAP(3, "Golden apple", "Eat a golden apple until it is used", EAT),
+    HEAL(3, "Healing potion", "Drink or throw a healing potion", DRINK),
+    TURTLE(3, "Turtle Master", "Drink a Turtle Master potion", DRINK),
     OFFHAND(3, "Totem of Undying", "Auto: keep a totem in your offhand", TOTEM),
-    GAP(3, "Golden apple", "Eat a golden apple", EAT_APPLE);
+    AUTO_SHIELD(3, "Auto shield", "Auto: hold a shield between moves"),
+    WEB_ESCAPE(3, "Break cobweb", "Auto: mine the cobweb you are stuck in");
 
     final int section;
     final String label, hint;
@@ -55,6 +63,6 @@ enum Move {
     }
 
     boolean passive() {
-        return this == OFFHAND;
+        return this == OFFHAND || this == AUTO_SHIELD || this == WEB_ESCAPE;
     }
 }

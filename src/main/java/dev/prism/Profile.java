@@ -11,6 +11,7 @@ final class Profile {
     Move selected;
     boolean assist = true;
     boolean handsFree = false;
+    boolean fast = true;
     boolean auto = true,
         walk = true,
         combo = true;
@@ -26,6 +27,7 @@ final class Profile {
             props.load(in);
             assist = Boolean.parseBoolean(props.getProperty("assist", "true"));
             handsFree = Boolean.parseBoolean(props.getProperty("handsFree", "false"));
+            fast = Boolean.parseBoolean(props.getProperty("fast", "true"));
             auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
             walk = Boolean.parseBoolean(props.getProperty("walk", "true"));
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
@@ -77,7 +79,9 @@ final class Profile {
         Move.MACE_SMASH,
         Move.MACE_SWORD,
         Move.CART,
-        Move.CART_COMBO
+        Move.CART_COMBO,
+        Move.WEB,
+        Move.WEB_HIT
     );
 
     boolean attacksReady() {
@@ -99,6 +103,15 @@ final class Profile {
     void all() {
         attacks();
         for (Move move : Move.values()) if (!move.passive()) enabled.add(move);
+    }
+
+    // One-click setup from what the player actually carries.
+    void matchKit(java.util.function.Predicate<Move> ready) {
+        for (Move move : Move.values()) {
+            if (!move.passive() && ready.test(move)) enabled.add(move);
+        }
+        auto = true;
+        if (selected == null) cycle();
     }
 
     void allOff() {
@@ -127,6 +140,7 @@ final class Profile {
         props.setProperty("combo", Boolean.toString(combo));
         props.setProperty("assist", Boolean.toString(assist));
         props.setProperty("handsFree", Boolean.toString(handsFree));
+        props.setProperty("fast", Boolean.toString(fast));
         props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);

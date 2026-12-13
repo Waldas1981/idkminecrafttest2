@@ -4,11 +4,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.Potions;
 
 /** What the player already carries. Restocking reuses the existing hotbar helpers. */
 final class Loadout {
 
-    private final boolean sword, axe, mace, rail, cart, totem, shield, apple;
+    private final boolean sword, axe, mace, rail, cart, totem, shield, apple, web, heal, turtle;
 
     Loadout(Minecraft mc) {
         boolean s = false, a = false, m = false;
@@ -27,11 +28,40 @@ final class Loadout {
         totem = has(mc, Items.TOTEM_OF_UNDYING);
         shield = has(mc, Items.SHIELD);
         apple = has(mc, Items.GOLDEN_APPLE) || has(mc, Items.ENCHANTED_GOLDEN_APPLE);
+        web = has(mc, Items.COBWEB);
+        heal = potion(mc, false);
+        turtle = potion(mc, true);
     }
 
     private static boolean has(Minecraft mc, Item item) {
         for (int i = 0; i < 36; i++) if (mc.player.getInventory().getItem(i).getItem() == item) return true;
         return false;
+    }
+
+    private static boolean potion(Minecraft mc, boolean turtle) {
+        for (int i = 0; i < 36; i++) if (potion(mc.player.getInventory().getItem(i), turtle)) return true;
+        return false;
+    }
+
+    static boolean potion(ItemStack stack, boolean turtle) {
+        var contents = stack.get(net.minecraft.core.component.DataComponents.POTION_CONTENTS);
+        if (contents == null) return false;
+        var type = contents.potion().orElse(null);
+        if (type == null) return false;
+        if (turtle) {
+            return (
+                type == Potions.TURTLE_MASTER ||
+                type == Potions.STRONG_TURTLE_MASTER ||
+                type == Potions.LONG_TURTLE_MASTER
+            );
+        }
+        return (
+            type == Potions.HEALING ||
+            type == Potions.STRONG_HEALING ||
+            type == Potions.REGENERATION ||
+            type == Potions.STRONG_REGENERATION ||
+            type == Potions.LONG_REGENERATION
+        );
     }
 
     static boolean sword(ItemStack stack) {
@@ -70,6 +100,10 @@ final class Loadout {
             case SHIELD, GUARD -> shield;
             case CROUCH, RETREAT -> true;
             case GAP -> apple;
+            case HEAL -> heal;
+            case TURTLE -> turtle;
+            case WEB, WEB_HIT -> web;
+            case AUTO_SHIELD, WEB_ESCAPE -> true;
             case CART -> rail && cart;
             case CART_COMBO -> rail && cart && sword;
         };

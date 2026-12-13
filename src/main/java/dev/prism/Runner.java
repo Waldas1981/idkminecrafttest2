@@ -39,8 +39,9 @@ final class Runner {
     private Move running, lastMove;
     private Player target;
     private LocalPlayer owner;
-    private BlockPos rail;
-    private Placement pendingRail;
+    private BlockPos site;
+    private Placement pendingBlock;
+    private boolean consumeStarted;
     private int pendingUntil;
     private boolean sprinted;
 
@@ -63,9 +64,10 @@ final class Runner {
         index = 0;
         wait = 0;
         stalled = 0;
-        pendingRail = null;
-        rail = null;
-        cooldown = 4 + profile.waitTicks();
+        consumeStarted = false;
+        pendingBlock = null;
+        site = null;
+        cooldown = profile.fast ? 0 : 4 + profile.waitTicks();
     }
 
     void pause(Minecraft mc) {
@@ -90,8 +92,9 @@ final class Runner {
         running = null;
         index = wait = stalled = 0;
         sprintTries = critTries = 0;
-        pendingRail = null;
-        rail = null;
+        pendingBlock = null;
+        site = null;
+        consumeStarted = false;
         lastPrompt = null;
     }
 
@@ -125,6 +128,31 @@ final class Runner {
         sprinted = false;
     }
 
+    // Hold a shield between moves when the player is close.
+    private boolean guard(Minecraft mc) {
+        if (!profile.enabled.contains(AUTO_SHIELD) || target == null || shieldHold > 0) return false;
+        if (owner.distanceToSqr(target) > 9 || mc.options.keyUse.isDown()) return false;
+        if (!equipAny(mc, Items.SHIELD)) return false;
+        ((Clicks) (Object) mc).prism$use();
+        press(mc.options.keyUse);
+        shieldHold = 6;
+        return true;
+    }
+
+    private BlockPos web(Minecraft mc) {
+        var feet = owner.blockPosition();
+        if (mc.level.getBlockState(feet).getBlock() == Blocks.COBWEB) return feet;
+        if (mc.level.getBlockState(feet.above()).getBlock() == Blocks.COBWEB) return feet.above();
+        return null;
+    }
+
+    // Looking away from the opponent to mine a web is deliberate and brief.
+    private void escapeWeb(Minecraft mc, BlockPos pos) {
+        AutoAim.faceBlock(owner, new net.minecraft.world.phys.Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5));
+        press(mc.options.keyAttack);
+        say(mc, "Breaking cobweb");
+    }
+
     void tick(Minecraft mc) {
         ticks++;
         if (profile.enabled.isEmpty()) {
@@ -139,6 +167,14 @@ final class Runner {
         if (!profile.auto || owner.isCreative() || owner.isSpectator()) {
             stop(mc);
             return;
+        }
+        if (profile.enabled.contains(WEB_ESCAPE)) {
+            BlockPos stuck = web(mc);
+            if (stuck != null) {
+                stop(mc);
+                escapeWeb(mc, stuck);
+                return;
+            }
         }
         if (swapWait > 0) swapWait--;
         if (shieldHold > 0 && --shieldHold == 0) {
@@ -187,10 +223,12 @@ final class Runner {
         if (running == null) {
             if (cooldown > 0) {
                 cooldown--;
+                guard(mc);
                 return;
             }
             if (owner.distanceToSqr(target) > REACH * REACH) {
                 if (!approach(mc)) say(mc, "Move into reach");
+                else guard(mc);
                 return;
             }
             running = choose(mc);
@@ -202,8 +240,8 @@ final class Runner {
             index = 0;
             wait = 0;
             stalled = 0;
-            rail = null;
-            pendingRail = null;
+            site = null;
+            pendingBlock = null;
             attempts.put(running, ticks);
             lastPrompt = null;
             say(mc, running.label);
@@ -217,8 +255,8 @@ final class Runner {
             finish(mc);
             return;
         }
-        if (pendingRail != null) {
-            if (!pendingRail.confirmed(mc)) {
+        if (pendingBlock != null) {
+            if (!pendingBlock.confirmed(mc)) {
                 if (ticks >= pendingUntil) {
                     say(mc, "Rail did not appear");
                     used.put(move, ticks + 20);
@@ -226,7 +264,7 @@ final class Runner {
                 }
                 return;
             }
-            pendingRail = null;
+            pendingBlock = null;
         }
         if (wait > 0) {
             wait--;
@@ -235,7 +273,8 @@ final class Runner {
         Step step = move.steps[index];
         String prompt = perform(mc, move, step);
         if (prompt != null) {
-            if (++stalled >= 40) {
+            int limit = step == EAT || step == DRINK ? 140 : 40;
+            if (++stalled >= limit) {
                 used.put(move, ticks + 20);
                 say(mc, prompt);
                 finish(mc);
@@ -244,9 +283,11 @@ final class Runner {
         }
         stalled = 0;
         sprintTries = critTries = 0;
+        consumeStarted = false;
         lastPrompt = null;
         index++;
         wait = switch (step) {
+            case HIT, SPRINT_HIT -> profile.fast ? 0 : profile.waitTicks();
             case JUMP -> 2;
             case STEP_BACK -> 3;
             case STEP_SIDE -> 1;
@@ -376,8 +417,8 @@ final class Runner {
     }
 
     private Entity cart(Minecraft mc) {
-        if (rail == null) return null;
-        var pos = rail.above();
+        if (site == null) return null;
+        var pos = site.above();
         Entity best = null;
         double nearest = 4.0;
         for (Entity entity : mc.level.entitiesForRendering()) {
@@ -460,27 +501,42 @@ final class Runner {
                 press(mc.options.keyDown);
                 return "Backing off";
             }
-            case EAT_APPLE -> {
-                if (!equipAny(mc, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)) return "Need apple";
-                clicks.prism$use();
-                press(mc.options.keyUse);
+            case EAT, DRINK -> {
+                boolean eat = step == EAT;
+                String label = eat ? "Eating" : "Drinking";
+                if (!consumeStarted) {
+                    boolean ready = eat
+                        ? equipAny(mc, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)
+                        : restock(mc, s -> Loadout.potion(s, move == TURTLE));
+                    if (!ready) return eat ? "Need apple" : "Need potion";
+                    if (owner.isUsingItem()) return "Busy";
+                    clicks.prism$use();
+                    press(mc.options.keyUse);
+                    consumeStarted = true;
+                    return label;
+                }
+                if (owner.isUsingItem()) {
+                    press(mc.options.keyUse);
+                    return label;
+                }
+                consumeStarted = false;
             }
             case PLACE_RAIL -> {
-                if (rail == null) rail = CartSite.find(mc, target);
-                if (rail == null) return "Need clear ground";
+                if (site == null) site = CartSite.find(mc, target);
+                if (site == null) return "Need clear ground";
                 if (!material(mc, Items.RAIL)) return "Need rails";
-                var face = Placement.trace(mc, rail, true);
+                var face = Placement.trace(mc, site, true);
                 if (face == null) return "Turn to the ground";
                 if (!AutoAim.faceBlock(p, face.getLocation())) return "Turning to ground";
                 if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, face).consumesAction()) {
                     return "Rail refused";
                 }
-                pendingRail = new Placement(rail.above());
+                pendingBlock = new Placement(site.above(), Blocks.RAIL);
                 pendingUntil = ticks + 20;
             }
             case PLACE_CART -> {
-                if (rail == null) return "No rail";
-                var pos = rail.above();
+                if (site == null) return "No rail";
+                var pos = site.above();
                 if (mc.level.getBlockState(pos).getBlock() != Blocks.RAIL) return "Waiting for rail";
                 if (!material(mc, Items.TNT_MINECART)) return "Need TNT minecart";
                 var face = Placement.trace(mc, pos, .1, false);

@@ -59,6 +59,10 @@ public final class ProfileTest {
         check(hurt.score(SHIELD) > 0);
         var weak = new ComboPlan(true, true, false, false, true);
         var healthy = new ComboPlan(true, true, false, false, false);
+        check(hurt.score(HEAL) > hurt.score(MACE_SMASH));
+        check(hurt.score(TURTLE) > 0);
+        check(healthy.score(HEAL) == 0);
+        check(healthy.score(WEB) > 0);
         check(weak.score(MACE_SMASH) > healthy.score(MACE_SMASH));
         check(healthy.score(OFFHAND) == 0);
         check(healthy.score(CART) > 0);
@@ -92,8 +96,12 @@ public final class ProfileTest {
         var file = Files.createTempDirectory("prism").resolve("prism.properties");
         var fresh = new Profile(file);
         check(fresh.enabled.isEmpty() && fresh.auto && fresh.combo && fresh.walk && fresh.assist);
+        check(!fresh.handsFree && fresh.fast);
         fresh.attacks();
         check(fresh.attacksReady() && !fresh.allReady());
+        fresh.matchKit(move -> move == Move.WEB || move == Move.MACE_SMASH || move == Move.AUTO_SHIELD);
+        check(fresh.enabled.contains(Move.WEB) && fresh.enabled.contains(Move.MACE_SMASH));
+        check(!fresh.enabled.contains(Move.AUTO_SHIELD));
         check(fresh.enabled.contains(SWORD_COMBO) && fresh.enabled.contains(CART_COMBO));
         fresh.save();
         var loaded = new Profile(file);
@@ -103,10 +111,12 @@ public final class ProfileTest {
         check(loaded.allReady() && loaded.enabled.contains(GAP) && loaded.enabled.contains(SHIELD));
         loaded.delay = 4;
         loaded.variation = 2;
+        loaded.fast = false;
         check(loaded.waitTicks() >= 4 && loaded.waitTicks() <= 6);
         loaded.save();
         var restored = new Profile(file);
         check(restored.allReady() && restored.delay == 4 && restored.variation == 2);
+        check(!restored.fast);
         restored.allOff();
         check(!restored.auto && !restored.walk && !restored.handsFree && restored.enabled.isEmpty());
         check(restored.selected == null);

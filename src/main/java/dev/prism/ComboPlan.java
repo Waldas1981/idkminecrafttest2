@@ -37,6 +37,8 @@ final class ComboPlan {
     int score(Move move) {
         return switch (move) {
             case GAP -> hurt ? 160 : 0;
+            case HEAL -> hurt ? 155 : 0;
+            case TURTLE -> hurt ? 130 : 0;
             case RETREAT -> hurt ? 150 : 0;
             case GUARD -> hurt ? 125 : blocking ? 85 : 20;
             case SHIELD -> hurt ? 120 : blocking ? 25 : 15;
@@ -50,6 +52,8 @@ final class ComboPlan {
             case BACKSTEP -> close ? 92 : 0;
             case STRAFE -> close ? 88 : 0;
             case CROUCH -> close ? 70 : 0;
+            case WEB_HIT -> close ? 90 : 86;
+            case WEB -> close ? 84 : 82;
             case TOTEM_TAP -> close ? 55 : 0;
             case CART_COMBO -> close ? 92 : 86;
             case CART -> close ? 80 : 84;

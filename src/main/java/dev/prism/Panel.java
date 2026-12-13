@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
 
 final class Panel extends Screen {
 
-    private static final String[] TABS = { "Sword", "Mace", "Carts", "Defence" };
+    private static final String[] TABS = { "Sword", "Mace", "Traps", "Defence" };
     private static final int MINT = 0xff66f1d3,
         WHITE = 0xfff1f3ff,
         MUTED = 0xffa3aec9,
@@ -132,7 +132,7 @@ final class Panel extends Screen {
             button(g, TABS[i], x + 9 + i * tw, y + 31, tw - 3, tab == i, () -> tab = id);
             if (tab == i) g.fill(x + 15 + i * tw, y + 46, x + tw + i * tw - 1, y + 47, LILAC);
         }
-        int cw = (w - 16) / 2,
+        int cw = (w - 16) / 3,
             rh = (h - 122) / 5,
             n = 0;
         String hint = !p.auto
@@ -142,8 +142,8 @@ final class Panel extends Screen {
                 : "Hold Attack while your crosshair is on a player";
         for (Move m : Move.values())
             if (m.section == tab) {
-                int a = x + 9 + (n % 2) * cw,
-                    b = y + 54 + (n / 2) * rh;
+                int a = x + 9 + (n % 3) * cw,
+                    b = y + 54 + (n / 3) * rh;
                 n++;
                 boolean hot = area(a, b, cw - 4, rh - 3, () -> p.toggle(m)),
                     on = p.enabled.contains(m);
@@ -152,47 +152,37 @@ final class Panel extends Screen {
                 int mid = b + (rh - 3) / 2;
                 if (!p.combo && p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
                 text(g, m.label, a + 6, mid - 4, on ? MINT : WHITE);
-                int s = a + cw - 29;
+                int s = a + cw - 27;
                 box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
                 box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
             }
         int row = y + 54 + 4 * rh;
-        int third = (w - 16) / 3;
+        int qw = (w - 16) / 4;
         button(
             g,
             "Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
             x + 9,
             row,
-            third - 4,
+            qw - 4,
             p.combo && p.auto,
             () -> {
                 p.combo = !p.auto || !p.combo;
                 p.auto = true;
             }
         );
-        button(
-            g,
-            p.attacksReady() ? "Attacks ready" : "Enable Attacks",
-            x + 9 + third,
-            row,
-            third - 4,
-            p.attacksReady(),
-            p::attacks
+        button(g, p.fast ? "Fast: ON" : "Fast: OFF", x + 9 + qw, row, qw - 4, p.fast, () ->
+            p.fast = !p.fast
         );
-        button(
-            g,
-            p.allReady() ? "All moves ready" : "Enable All Moves",
-            x + 9 + 2 * third,
-            row,
-            third - 4,
-            p.allReady(),
-            p::all
-        );
+        button(g, "Match kit", x + 9 + 2 * qw, row, qw - 4, false, () -> {
+            p.matchKit(new Loadout(Minecraft.getInstance())::ready);
+        });
+        button(g, p.allReady() ? "All ready" : "All moves", x + 9 + 3 * qw, row, qw - 4, false, p::all);
         if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
-            hint = switch ((mx - x - 9) / third) {
+            hint = switch ((mx - x - 9) / qw) {
                 case 0 -> "ON: pick by situation. OFF: fixed order.";
-                case 1 -> "Sword, mace and TNT minecart moves";
-                default -> "Adds shield, apple and offhand totem";
+                case 1 -> "Swing as soon as the cooldown allows";
+                case 2 -> "Enable every move your inventory can run";
+                default -> "Adds shield, potions, apple and offhand totem";
             };
         }
         boolean keys = my >= y + h - 24 && my < y + h && mx >= x + 9 && mx < x + w - 64;
