@@ -2,7 +2,7 @@
 
 Prism is a client-side Fabric mod that chains melee attack sequences against the player you aim at, with shield, potion, apple, cobweb, sprint, crit and movement techniques. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
 
-## Install Prism 2.7
+## Install Prism 2.8
 
 1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
 2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first.
@@ -10,7 +10,17 @@ Prism is a client-side Fabric mod that chains melee attack sequences against the
 
 ## HUD
 
-A small readout in the top-left shows the current state (Scanning, Chasing, Fighting, Healing, Dodging, Breaking out, Water clutch), the target's name, health and distance, the active move, your own health, kills, deaths, players within 100 blocks and the item in your hand. It hides while a screen is open, and **Mind → HUD** turns it off.
+A small readout in the top-left shows the current state (Scanning, Chasing, Fighting, Healing, Dodging, Breaking out, Water clutch), the target's name, health and distance, the active move, your own health, kills, deaths, players within 100 blocks, the item in your hand and the reason for the current choice. It hides while a screen is open, and **Mind → HUD** turns it off.
+
+## The mind, in detail
+
+Three layers feed the choice:
+
+1. **Prediction.** `Predict` scores a swing from geometry: the cubic falloff at the edge of reach, the current aim error in degrees, and the target's speed. It then compares *time to kill them* against *time to die*, so a 20-heart trade at 2 blocks is not treated like a 4-heart one.
+2. **Opponent model.** `Foe` keeps a per-player profile from what the client can actually see: how often they land hits, how much they shield, whether they crit, whether they retreat, and the range they prefer. Values are exponentially weighted, so the last few seconds dominate. A shielder above 35% pushes axe and mace up; a runner above 35% pushes web and carts up; a heavy swinger pushes backstep and shield up.
+3. **Learning.** `Learner` is a contextual UCB1 bandit over (situation, move). The situation is coarse on purpose — health band, reach, shield, runner — so it generalises instead of memorising one fight. Each finished sequence is rewarded by damage dealt minus damage taken, and the table is saved to `config/prism.learning`, so the bot arrives smarter next session. `config/prism.opponents` stores the profiles.
+
+Everything ends in one readable line: the HUD and the **Mind** tab show **Why:**, for example `shield 80% - axe first` or `HP 25% - heal first`. Turn **Learn** off in the Mind tab to freeze the table.
 
 ## The mind
 
@@ -105,6 +115,10 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * The client tick body runs inside a guard: a failure inside Prism stops the current sequence and is logged, instead of crashing the game.
 * Key state is released on pause, screen open, world change and `@`; the panel never leaves movement or attack keys held.
 * `config/prism.properties` is written atomically and a corrupt or partial file falls back to defaults instead of breaking startup.
+
+## What it is not
+
+The model is not omniscient: it infers their aggression from your health drops and their position changes, so a fight where you take no damage teaches it little. Learning needs a few fights per situation before it is worth anything, and a bad early sample can mislead it until UCB explores past it. All data stays in your `config` folder; nothing is uploaded.
 
 ## Limits
 

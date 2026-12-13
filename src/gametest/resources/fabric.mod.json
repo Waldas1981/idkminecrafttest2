@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "prism_client_tests",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "environment": "client",
   "entrypoints": {"fabric-client-gametest": ["dev.prism.PrismClientTest"]},
   "depends": {"prism_sword": "*"}
