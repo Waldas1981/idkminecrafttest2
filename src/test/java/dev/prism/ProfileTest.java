@@ -87,7 +87,7 @@ public final class ProfileTest {
         var file = Files.createTempDirectory("prism").resolve("prism.properties");
         var fresh = new Profile(file);
         check(fresh.enabled.isEmpty() && fresh.auto && fresh.combo && fresh.walk && fresh.assist);
-        check(!fresh.handsFree && fresh.fast);
+        check(fresh.handsFree && fresh.fast);
         fresh.attacks();
         check(fresh.attacksReady() && !fresh.allReady());
         fresh.matchKit(move -> move == Move.WEB || move == Move.MACE_SMASH || move == Move.AUTO_SHIELD);

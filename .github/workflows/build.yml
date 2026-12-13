@@ -64,7 +64,7 @@ jobs:
           fi
   release:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/532a9c8c-idkminecrafttest2' && startsWith(github.event.head_commit.message, 'Release Prism 2.3.0')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/532a9c8c-idkminecrafttest2' && startsWith(github.event.head_commit.message, 'Release Prism 2.4.0')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -77,9 +77,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          jar='prism-2.3.0+26.3.jar'
+          jar='prism-2.4.0+26.3.jar'
           unzip -t "$jar"
           sha256sum "$jar" > SHA256SUMS
           cat SHA256SUMS
-          gh release create v2.3.0-26.3 "$jar" SHA256SUMS --draft --target "$GITHUB_SHA" \
-            --title 'Prism 2.3.0 • Fabric 26.3' --notes 'Draft: waiting for the client smoke test.'
+          gh release create v2.4.0-26.3 "$jar" SHA256SUMS --draft --target "$GITHUB_SHA" \
+            --title 'Prism 2.4.0 • Fabric 26.3' --notes 'Draft: waiting for the client smoke test.'
