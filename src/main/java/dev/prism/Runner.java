@@ -41,7 +41,8 @@ final class Runner {
     private LocalPlayer owner;
     private BlockPos site;
     private Placement pendingBlock;
-    private boolean consumeStarted;
+    private boolean consumeStarted, hadTotem;
+    private int popWindow;
     private int pendingUntil;
     private boolean sprinted;
 
@@ -78,6 +79,8 @@ final class Runner {
     void shutdown(Minecraft mc) {
         pause(mc);
         engagement.clear();
+        popWindow = 0;
+        hadTotem = false;
         used.clear();
         attempts.clear();
         cooldown = 0;
@@ -168,6 +171,10 @@ final class Runner {
             stop(mc);
             return;
         }
+        var offhand = owner.getOffhandItem();
+        if (hadTotem && offhand.isEmpty()) popWindow = 80;
+        hadTotem = offhand.getItem() == Items.TOTEM_OF_UNDYING;
+        if (popWindow > 0) popWindow--;
         if (profile.enabled.contains(WEB_ESCAPE)) {
             BlockPos stuck = web(mc);
             if (stuck != null) {
@@ -227,7 +234,10 @@ final class Runner {
                 return;
             }
             if (owner.distanceToSqr(target) > REACH * REACH) {
-                if (!approach(mc)) say(mc, "Move into reach");
+                if (critical()) {
+                    guard(mc);
+                    say(mc, "Holding back");
+                } else if (!approach(mc)) say(mc, "Move into reach");
                 else guard(mc);
                 return;
             }
@@ -319,11 +329,17 @@ final class Runner {
         return null;
     }
 
+    // Low health or a freshly popped totem means recovery takes priority over attacking.
+    private boolean critical() {
+        return popWindow > 0 || owner.getHealth() <= owner.getMaxHealth() * .35f;
+    }
+
     private ComboPlan situation() {
         return new ComboPlan(
             target.onGround(),
             owner.distanceToSqr(target) <= REACH * REACH,
             owner.getHealth() <= owner.getMaxHealth() / 2,
+            critical(),
             target.isBlocking(),
             target.getHealth() <= 10
         );
@@ -500,6 +516,11 @@ final class Runner {
                 if (!Footing.clear(mc, true)) return "No room behind";
                 press(mc.options.keyDown);
                 return "Backing off";
+            }
+            case PEARL -> {
+                if (!material(mc, Items.ENDER_PEARL)) return "Need pearl";
+                if (!AutoAim.faceDown(p)) return "Looking down";
+                clicks.prism$use();
             }
             case EAT, DRINK -> {
                 boolean eat = step == EAT;

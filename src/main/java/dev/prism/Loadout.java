@@ -9,7 +9,7 @@ import net.minecraft.world.item.alchemy.Potions;
 /** What the player already carries. Restocking reuses the existing hotbar helpers. */
 final class Loadout {
 
-    private final boolean sword, axe, mace, rail, cart, totem, shield, apple, web, heal, turtle;
+    private final boolean sword, axe, mace, rail, cart, totem, shield, apple, web, heal, turtle, pearl;
 
     Loadout(Minecraft mc) {
         boolean s = false, a = false, m = false;
@@ -31,6 +31,7 @@ final class Loadout {
         web = has(mc, Items.COBWEB);
         heal = potion(mc, false);
         turtle = potion(mc, true);
+        pearl = has(mc, Items.ENDER_PEARL);
     }
 
     private static boolean has(Minecraft mc, Item item) {
@@ -101,6 +102,7 @@ final class Loadout {
             case CROUCH, RETREAT -> true;
             case GAP -> apple;
             case HEAL -> heal;
+            case ESCAPE -> pearl;
             case TURTLE -> turtle;
             case WEB, WEB_HIT -> web;
             case AUTO_SHIELD, WEB_ESCAPE -> true;

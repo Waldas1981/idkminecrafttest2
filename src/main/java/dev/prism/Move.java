@@ -13,6 +13,7 @@ enum Step {
     TOTEM,
     RAISE_SHIELD,
     EAT,
+    PEARL,
     DRINK,
     PLACE_RAIL,
     PLACE_CART,
@@ -47,6 +48,7 @@ enum Move {
     GAP(3, "Golden apple", "Eat a golden apple until it is used", EAT),
     HEAL(3, "Healing potion", "Drink or throw a healing potion", DRINK),
     TURTLE(3, "Turtle Master", "Drink a Turtle Master potion", DRINK),
+    ESCAPE(3, "Escape pearl", "Look down and pearl away when in danger", PEARL),
     OFFHAND(3, "Totem of Undying", "Auto: keep a totem in your offhand", TOTEM),
     AUTO_SHIELD(3, "Auto shield", "Auto: hold a shield between moves"),
     WEB_ESCAPE(3, "Break cobweb", "Auto: mine the cobweb you are stuck in");

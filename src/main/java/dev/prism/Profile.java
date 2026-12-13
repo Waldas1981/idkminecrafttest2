@@ -81,7 +81,8 @@ final class Profile {
         Move.CART,
         Move.CART_COMBO,
         Move.WEB,
-        Move.WEB_HIT
+        Move.WEB_HIT,
+        Move.ESCAPE
     );
 
     boolean attacksReady() {
@@ -102,7 +103,7 @@ final class Profile {
 
     void all() {
         attacks();
-        for (Move move : Move.values()) if (!move.passive()) enabled.add(move);
+        for (Move move : Move.values()) enabled.add(move);
     }
 
     // One-click setup from what the player actually carries.
@@ -110,6 +111,8 @@ final class Profile {
         for (Move move : Move.values()) {
             if (!move.passive() && ready.test(move)) enabled.add(move);
         }
+        enabled.add(Move.AUTO_SHIELD);
+        enabled.add(Move.WEB_ESCAPE);
         auto = true;
         if (selected == null) cycle();
     }

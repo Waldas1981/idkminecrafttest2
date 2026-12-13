@@ -7,12 +7,13 @@ import java.util.function.Predicate;
 /** Scores enabled moves for the current opponent state, then rotates by attempt history. */
 final class ComboPlan {
 
-    private final boolean grounded, close, hurt, blocking, weak;
+    private final boolean grounded, close, hurt, critical, blocking, weak;
 
-    ComboPlan(boolean grounded, boolean close, boolean hurt, boolean blocking, boolean weak) {
+    ComboPlan(boolean grounded, boolean close, boolean hurt, boolean critical, boolean blocking, boolean weak) {
         this.grounded = grounded;
         this.close = close;
         this.hurt = hurt;
+        this.critical = critical;
         this.blocking = blocking;
         this.weak = weak;
     }
@@ -35,6 +36,19 @@ final class ComboPlan {
     }
 
     int score(Move move) {
+        // Survive first: at low health or after a totem pops, only recovery counts.
+        if (critical) {
+            return switch (move) {
+                case GAP -> 175;
+                case HEAL -> 172;
+                case RETREAT -> 168;
+                case ESCAPE -> 162;
+                case TURTLE -> 140;
+                case GUARD, SHIELD -> 130;
+                case CROUCH -> 60;
+                default -> 0;
+            };
+        }
         return switch (move) {
             case GAP -> hurt ? 160 : 0;
             case HEAL -> hurt ? 155 : 0;

@@ -39,6 +39,13 @@ final class AutoAim {
         return look(p, center.x, center.y, center.z, false);
     }
 
+    static boolean faceDown(LocalPlayer p) {
+        var turn = Motion.turn(p.getYRot(), p.getXRot(), p.getYRot(), 80);
+        p.setYRot(turn.yaw());
+        p.setXRot(turn.pitch());
+        return turn.aligned();
+    }
+
     static boolean faceBlock(LocalPlayer p, Vec3 point) {
         return look(p, point.x, point.y, point.z, false);
     }

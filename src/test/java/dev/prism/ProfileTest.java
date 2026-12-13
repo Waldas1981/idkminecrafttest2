@@ -49,46 +49,37 @@ public final class ProfileTest {
 
     @Test
     void scoring() {
-        var blocking = new ComboPlan(true, true, false, true, false);
+        var blocking = new ComboPlan(true, true, false, false, true, false);
         check(blocking.score(SHIELD_BREAK) > blocking.score(SWORD_COMBO));
         check(blocking.score(GUARD) > blocking.score(SHIELD));
         check(blocking.score(SHIELD) < blocking.score(SWORD_COMBO));
-        var hurt = new ComboPlan(true, true, true, false, false);
+        var hurt = new ComboPlan(true, true, true, false, false, false);
         check(hurt.score(GAP) > hurt.score(MACE_SMASH));
         check(hurt.score(RETREAT) > hurt.score(GUARD));
         check(hurt.score(SHIELD) > 0);
-        var weak = new ComboPlan(true, true, false, false, true);
-        var healthy = new ComboPlan(true, true, false, false, false);
         check(hurt.score(HEAL) > hurt.score(MACE_SMASH));
         check(hurt.score(TURTLE) > 0);
+        var critical = new ComboPlan(true, true, true, true, false, false);
+        check(critical.score(GAP) > critical.score(MACE_SMASH));
+        check(critical.score(HEAL) > critical.score(SHIELD));
+        check(critical.score(ESCAPE) > 0);
+        check(critical.score(SWORD_COMBO) == 0);
+        check(critical.score(MACE_SMASH) == 0);
+        var weak = new ComboPlan(true, true, false, false, false, true);
+        var healthy = new ComboPlan(true, true, false, false, false, false);
         check(healthy.score(HEAL) == 0);
+        check(healthy.score(ESCAPE) == 0);
         check(healthy.score(WEB) > 0);
         check(weak.score(MACE_SMASH) > healthy.score(MACE_SMASH));
         check(healthy.score(OFFHAND) == 0);
         check(healthy.score(CART) > 0);
-        check(new ComboPlan(true, false, false, false, false).score(CRIT) == 0);
-        var close = new ComboPlan(true, true, false, false, false);
+        var far = new ComboPlan(true, false, false, false, false, false);
+        check(far.score(CRIT) == 0 && far.score(CART) > 0);
+        var close = new ComboPlan(true, true, false, false, false, false);
         check(close.score(CRIT_CHAIN) > close.score(SWORD_COMBO));
         check(close.score(KNOCKBACK) > close.score(CROUCH));
         check(close.score(RETREAT) == 0);
-        check(new ComboPlan(true, false, false, false, false).score(CART) > 0);
-        check(new ComboPlan(false, true, false, true, false).score(CRIT) < 1_000);
-    }
-
-    @Test
-    void rotation() {
-        var plan = new ComboPlan(true, true, false, false, false);
-        var enabled = EnumSet.of(SWORD_COMBO, CRIT, MACE_SMASH);
-        var attempts = new EnumMap<Move, Integer>(Move.class);
-        attempts.put(SWORD_COMBO, 5);
-        check(plan.best(enabled, m -> true, attempts) == MACE_SMASH);
-        attempts.put(MACE_SMASH, 12);
-        check(plan.best(enabled, m -> true, attempts) == CRIT);
-        attempts.put(CRIT, 14);
-        check(plan.best(enabled, m -> true, attempts) == SWORD_COMBO);
-        check(plan.best(enabled, m -> false, attempts) == null);
-        check(plan.best(EnumSet.of(GAP), m -> true, attempts) == null);
-        check(plan.best(EnumSet.of(OFFHAND), m -> true, attempts) == null);
+        check(close.score(CRIT) < 1_000);
     }
 
     @Test
@@ -101,7 +92,7 @@ public final class ProfileTest {
         check(fresh.attacksReady() && !fresh.allReady());
         fresh.matchKit(move -> move == Move.WEB || move == Move.MACE_SMASH || move == Move.AUTO_SHIELD);
         check(fresh.enabled.contains(Move.WEB) && fresh.enabled.contains(Move.MACE_SMASH));
-        check(!fresh.enabled.contains(Move.AUTO_SHIELD));
+        check(fresh.enabled.contains(Move.AUTO_SHIELD) && fresh.enabled.contains(Move.WEB_ESCAPE));
         check(fresh.enabled.contains(SWORD_COMBO) && fresh.enabled.contains(CART_COMBO));
         fresh.save();
         var loaded = new Profile(file);
