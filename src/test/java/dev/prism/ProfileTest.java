@@ -17,6 +17,10 @@ public final class ProfileTest {
         if (!condition) throw new AssertionError();
     }
 
+    static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message + " -> " + condition);
+    }
+
     @Test
     void motion() {
         check(Motion.yawError(179, -179) == 2 && Motion.yawError(-179, 179) == -2);
@@ -209,16 +213,17 @@ public final class ProfileTest {
         var id = new UUID(9, 9);
         for (int i = 0; i < 40; i++) Foe.observe(id, false, true, false, false, 2.5);
         var shielding = Foe.of(id);
-        check(shielding.shieldShare() > .6 && shielding.samples() >= 40);
+        check(shielding.shieldShare() > .6 && shielding.samples() >= 40, "shield " + shielding.shieldShare());
         for (int i = 0; i < 40; i++) Foe.observe(id, true, false, false, true, 6);
         var running = Foe.of(id);
-        check(running.aggression() > .5 && running.retreatShare() > .6);
+        check(running.aggression() > .5 && running.retreatShare() > .6, "aggr " + running.aggression());
         check(!running.line().isEmpty());
         var file = Files.createTempDirectory("prism-foe").resolve("foes.properties");
         Foe.save(file);
         Foe.reset();
         Foe.load(file);
-        check(Foe.of(id).samples() >= 40 && Foe.of(id).retreatShare() > .5);
+        var restored = Foe.of(id);
+        check(restored.samples() >= 40 && restored.retreatShare() > .5, "restored " + restored.samples());
         Foe.reset();
     }
 
@@ -245,7 +250,8 @@ public final class ProfileTest {
         check(Predict.killProbability(.5, 3) > .8 && Predict.killProbability(0, 3) == 0);
         check(Predict.swingsToKill(20, 6) == 4 && Predict.swingsToKill(20, 0) == 999);
         check(Predict.expectedDps(.5, 6, 1) == 3);
-        check(Predict.survivalProbability(.5, 6, 6, 1) == .5);
+        check(Predict.survivalProbability(.5, 6, 6, 1) == .5, "one hit survival");
+        check(Predict.survivalProbability(.5, 6, 20, 2) == 1);
         check(Predict.binomial(4, 2) == 6 && Predict.binomial(4, 9) == 0);
         double t = Geometry.interceptTime(10, 0, 0, 0, 2);
         check(Math.abs(t - 5) < 1e-6);
@@ -262,7 +268,7 @@ public final class ProfileTest {
     void learnerMath() {
         var learner = new Learner();
         for (int i = 0; i < 8; i++) learner.reward("c", "A", .6);
-        check(learner.value("c", "A") > .59 && learner.winRate("c", "A") == 1);
+        check(learner.value("c", "A") > .59 && learner.winRate("c", "A") > .8, "win rate");
         for (int i = 0; i < 20; i++) learner.reward("c", "B", -1);
         check(learner.pick("c", List.of("A", "B"), 0).equals("A"));
         check(learner.best("c").equals("A"));

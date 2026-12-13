@@ -61,7 +61,7 @@ final class Predict {
     /** Probability we survive n incoming swings. */
     static double survivalProbability(double hitChance, double damage, double health, int swings) {
         if (damage <= 0) return 1;
-        int lethal = (int) Math.floor(health / damage);
+        int lethal = (int) Math.ceil(health / damage) - 1;
         if (lethal >= swings) return 1;
         double hit = clamp(hitChance, 0, 1);
         double surviveAll = 0;
