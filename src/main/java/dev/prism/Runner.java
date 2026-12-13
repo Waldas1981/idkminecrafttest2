@@ -152,6 +152,7 @@ final class Runner {
                 cooldown = 3;
                 return;
             }
+            endWalk(mc);
             index = 0;
             wait = 0;
             stalled = 0;
@@ -362,6 +363,7 @@ final class Runner {
                 }
                 if (p.getAttackStrengthScale(0.5f) < 0.95f) return "Recovering";
                 clicks.prism$attack();
+                if (pressed.remove(mc.options.keyUp)) mc.options.keyUp.setDown(false);
             }
             case JUMP -> {
                 if (!p.onGround()) return "Wait for ground";
