@@ -1,45 +1,53 @@
-# Prism — Crystal PvP for Fabric 26.3
+# Prism — Sword, Mace and Minecart PvP for Fabric 26.3
 
-Prism is a client-side Fabric mod for Crystal PvP practice. This independent project is not an official Minecraft product or endorsed by Mojang or Microsoft. Only use automation where permitted.
+Prism is a client-side Fabric mod that runs short melee attack sequences while you hold **Attack** with your crosshair on another player. It has no lock-on and never picks a target for you. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
 
-## Install Prism 1.0
+## Install Prism 2.0
 
 1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
-2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first. The archived files under `releases/` are experimental builds made with simulated API signatures, not supported builds.
-3. Test in a private world first. Prism remembers your existing settings in `config/prism.properties`. For a fresh start, back up that file and remove it with Minecraft closed.
+2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first.
+3. Test in a private world first. Settings are stored in `config/prism.properties`.
 
 ## Quick start
 
-Open **`]` → Chrystal → Enable All Combos**, review the toggles, close the panel, then tap **`+`** while aiming at a player. Press **`@`** for all off. New profiles have no moves enabled.
+Open **`]` → Enable Attacks**, close the panel, then **hold Attack while your crosshair is on a player**. Press **`@`** for all off. New profiles have no moves enabled.
 
-## Controls and options
+## Controls
 
 * In a world, press **[** or **]** to open the panel. Press either bracket or Esc to close. The game does not pause.
-* **Tap `+` to lock instantly** (Shift + `=` on UK/US keyboards, or keypad `+`). Aim directly at a visible player up to **64 blocks** away. The closest intersected player hitbox wins, and solid blocks stop selection. The first lock is fixed for the rest of the Minecraft session until **`@`** or **All off**. Further `+` presses cannot switch players. Opening a menu, losing focus, death, disconnecting, moving beyond 64 blocks or losing sight pauses targeting without a timeout. Prism resumes when the same player UUID is visible and eligible again, including after respawn or reconnect. The selection is not written to disk. Stop before changing worlds if you do not want automatic resumption. Walk can approach on clear ground; attack and interaction reach are unchanged.
-* **Custom keybinds:** Rebind the keypad shortcut “Instant lock (alternate)” under Controls → Prism. Prism checks the lock binding against Minecraft’s registered mappings and blocks selection on conflicts. Hover over the panel footer to inspect Use, Attack and hotbar bindings. Equip and placement use slot selection and game interactions directly, not simulated number keys or a fixed mouse button. No options are rewritten.
-* **Emergency stop: `@`** (usually Shift + apostrophe on UK keyboards, Shift + 2 on US keyboards). While in a world, this clears the lock, queued steps and all enabled features including background options. It releases Prism’s controls, cancels pending inventory work and saves the off state. It does not exit Minecraft or undo actions already sent. The shortcut also applies when entering `@` in chat. Reopen the panel and enable the desired moves to resume.
-* **Advanced → Retoteming** opens the inventory, swaps a totem into your **physical right hand**, then closes it after a tick. In left-handed settings this is the offhand. It refills when that hand loses its totem and becomes empty. Changing hotbar slots deliberately is not a pop. A free hotbar slot is preferred when taking a totem from storage. With a full bar, the held item swaps into the source slot. A lone offhand totem can move to the right hand. Keep two or more to use both hands.
-* **Auto: ON** runs enabled sequences after target confirmation. C is not required. It is on for new profiles, with all moves initially off. **Upgrading from 0.1?** Turn Auto on in the panel once: older profiles without an Auto setting start paused. Changes persist in `config/prism.properties`. Use **All off** to disable all moves and Auto.
-* **Chrystal → Enable All Combos** turns on Auto, Walk, Combo and all 27 active sequences. The five background options are unchanged. **This includes consumables and, with Hitbox lock off, digging and throwing pearls.** Turn off unwanted moves before locking. Settings persist; upgrades keep existing choices until you select this preset. Tap `+` once. Prism keeps rotating moves on the same opponent without further presses.
-* **Chrystal → Auto Place** turns on Auto, Walk and Auto Combo, adds Hitcrystaling, D-tap, Chainpopping, W-Tapping, Ledging, Anchor Burst, Double Anchoring and Rainbow Anchoring, and preserves other enabled moves. The button shows “Auto Place ready” when the preset is enabled, not that all items are present. Stop with **Auto: OFF**. Disable individual moves to narrow the choices. Single **Anchor Burst** is under Advanced.
-* Carry obsidian and end crystals for crystal placements, respawn anchors and glowstone for anchors. Auto can move a sword and these four materials from normal inventory storage to **empty** hotbar slots. It never replaces an occupied slot to restock materials. Shields, pearls, apples, splash Weakness, Turtle Master, tapping totems and some cover items can also use free slots. Keep cover on the hotbar for multi-item cover sequences. You can run a crystal placement without a sword via Chainpopping, or an anchor with no crystals via Anchor Burst.
-* **Utility → Hitbox lock** is on by default, including upgrades. After instant lock, the view follows the center of the player’s current bounding box, including changes in pose. Only placing a new block (obsidian, anchor, cover or container) borrows the camera. Tracking resumes on the next tick, even while waiting for confirmation. Crystal placement and anchor interactions use the traced block face without a camera turn. Crystal attacks and jump timing wait for a matching crosshair pick and can time out. Dig down, Firefighting and both pearl moves are skipped because they require looking away. Turn Hitbox lock off to restore the previous camera behavior.
-* **Combo focus (Hitbox lock off)** runs automatically. During action delays, the camera starts turning toward the next surface, crystal, anchor or opponent. Unplaced sites are reconsidered when the opponent changes blocks. Once placed, the base or anchor stays tied to that sequence. Prism watches the expected crystal position while waiting for it to appear and waits for removal after a hit before continuing. It returns to the locked player between moves.
-* Auto checks reach, traces a visible block face and uses normal block interaction. It prefers existing bases or anchors and checks the local world for the expected block, charge, crystal or removal before proceeding. Refusals and timeouts cause replanning. Local prediction is not a server acknowledgement. Auto skips anchors in the vanilla Nether; custom dimensions and plugins may change placement or explosion rules.
-* **Combo: ON** (default) tries eligible, enabled sequences that have not yet run on this lock first, then the least recently tried. It uses stance and health to break ties. Linked moves count as attempts, and a failed attempt also gives other moves a turn. Urgent recovery can interrupt rotation. A fresh lock resets the order but not action cooldowns. It prefers Hitcrystaling for a stationary target, W-Tapping against movement, Ledging on higher ground, and Chainpopping against airborne targets. D-tap gets priority against a close grounded opponent with a visible totem or at most 14 HP. Enabled recovery moves get first choice at half health or below. It checks supplies, nearby surfaces and cooldowns and waits if nothing qualifies. This is a heuristic, not a damage calculation.
-* When a tap lifts the opponent, Auto Combo can skip the next opening hit and go straight to a crystal placement. After a crystal finish it can reuse the base for one Chainpopping follow-up if the opponent is still airborne. Links require the relevant moves to be enabled and ready. A low-health or recent offhand totem loss cue prevents further links.
-* Switch **Combo** off for fixed-order cycling, or **Auto** off to stop automatic sequences. Auto starts from your crosshair, not the nearest player. It rotates your view, waits for crosshair matches, and skips stalled steps. The target is rechecked every tick. **Scoreboard teams are ignored.** You can lock onto any other visible, living, non-spectating player in pick range, including a teammate. Nearby teammates do not prevent placement or detonation. Server rules, friendly-fire settings and Creative invulnerability still apply. Only enable moves you want to run repeatedly, particularly those that spend items or change terrain.
-* **Walk: ON** approaches a locked player in short forward steps, even between moves. It checks for level solid ground, obstacles and clearance, not routes around walls or every hazard. Turn Walk off to disable approach and tapping steps. Rotations slow near the target and use the shortest yaw turn.
-* Delay is 1–10 client ticks, plus 0–5 optional random ticks. At 20 ticks per second that is 50–500 ms plus up to 250 ms. Aim checks, item use, cooldowns, latency and server rules can increase this. Timing variation is not an anti-cheat guarantee.
+* **Hold Attack** to fight. The crosshair must stay on another living player within normal attack reach. Look away or release Attack and Prism stops immediately. There is no target memory and no lock key.
+* **`@`** (usually Shift + apostrophe on UK keyboards, Shift + 2 on US keyboards) turns everything off and saves the off state. It also works while typing `@` in chat.
+* **Assist: ON** centres the view on the hitbox of the player you are already looking at, with eased turns. It never turns toward a player you are not aiming at. Turn Assist off to leave the camera entirely to you.
+* **Walk: ON** steps toward the player in front of you on clear level ground when they are out of reach.
+* **Delay** is 1–10 client ticks plus 0–5 random ticks. It changes pacing only; it is not an anti-cheat guarantee.
 
-## What to expect
+## Moves
 
-- **27 sequences.** Prism selects items, turns toward the next target and uses ordinary game interactions. Retoteming reselects the reserved totem slot after a move when possible.
-- **Hitcrystaling** primes sprint and waits for a nearly charged attack and a player crosshair match. It checks for lift immediately after the swing, giving up after about half a second. Knockback and timing depend on the server. D-tap reuses the base; Butterfly needs a raised placement. Th3bes estimates a pop from visible totem disappearance.
-- Anchor sequences need a respawn anchor, glowstone and a non-glowstone slot. Use a dimension where anchors explode. Air Placing uses a solid support, not unsupported placement. Safe Anchor looks for a leg-height cover site between you and the anchor. Cover uses cobblestone, dirt or stone. No protection or damage outcome is guaranteed.
-- Jump Timing needs a visible crystal. Dig down uses your current tool. Weakness uses splash potions. Pearl & reset uses half health or recent offhand totem loss as a cue; removing a totem yourself can also trigger it.
-- **Five background options.** Low ground, Firetick and Blast Protection IV are warnings only. Retoteming manages the right hand. Defense → Totem of Undying manages the offhand and can replace another offhand item. Both use inventory swaps and can remain active between worlds until disabled. Double Handing also requires a hotbar totem after the offhand is filled.
+**Sword**
+* **Sword combo** — sword out, charged hit, sprint reset, charged hit.
+* **Jump crit** — jump and swing while falling, without sprinting.
+* **W-tap** — sprint into a charged hit.
+* **Shield break** — switch to an axe and hit a raised shield.
+* **Totem tap** — equip a totem, then hit with the sword.
 
-## Build and verify
+**Mace**
+* **Mace smash** — switch to a mace, jump and strike while falling.
+* **Mace > sword** — mace smash, then a sword follow-up.
 
-With a JDK 25 and network access to Gradle, Fabric and Minecraft repositories, run `./gradlew build` (`gradlew.bat build` on Windows), then `./gradlew runClient`. Output goes to `build/libs/`. `./gradlew test` checks selection ray intersections, turn bounds, approach thresholds, the option inventory, stance classification, combo rotation, priorities, follow-up rules, selection, delay bounds and shutdown persistence. Run `./gradlew runClientGameTest` for a singleplayer smoke test of the mixin, key registration, panel and saved shutdown state in an isolated test directory. This test does not validate PvP outcomes or server compatibility. Test your key layout, inventory and moves privately before relying on them.
+**Carts**
+* **TNT minecart** — place a rail on clear ground beside the player, place a TNT minecart, then strike the cart.
+* **Cart > sword** — the same, then a sword hit on the player.
+
+**Defence**
+* **Totem of Undying** (background) — moves a totem into your offhand from your inventory.
+* **Shield** — raises a hotbar shield.
+* **Golden apple** — eats a golden apple.
+
+**Combo: ON** picks enabled moves that are ready and least recently tried, preferring a shield break against a raised shield, a golden apple at half health, a mace against a low-health player, and sword swings in normal reach. **Combo: OFF** cycles enabled moves in fixed order. Nothing runs while a move’s items are missing.
+
+## Limits
+
+* Attacks only happen when your own crosshair is on that player, so a bad aim or a server-side reach difference can cancel a step.
+* TNT minecart placement needs clear ground near the player and reachable rails and minecarts.
+* Local prediction is not a server acknowledgement. Plugins can reject placement, change reach or cancel damage.
+* No damage, combo or survival outcome is guaranteed.

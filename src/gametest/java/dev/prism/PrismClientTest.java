@@ -18,12 +18,10 @@ public final class PrismClientTest implements FabricClientGameTest {
             context.waitForScreen(null);
             context.runOnClient(mc -> {
                 if (!Clicks.class.isInstance(mc)) throw new AssertionError("Missing interaction mixin");
-                var lock = Arrays.stream(mc.options.keyMappings)
-                    .filter(key -> key.getName().equals("key.prism.lock"))
-                    .findFirst()
-                    .orElseThrow();
-                var bindings = Bindings.scan(mc.options, lock);
-                if (bindings.conflict() != null) throw new AssertionError(bindings.conflict());
+                if (Arrays.stream(mc.options.keyMappings).anyMatch(key -> key.getName().equals("key.prism.lock"))) {
+                    throw new AssertionError("Lock key should not be registered");
+                }
+                if (AutoAim.crosshairTarget(mc) != null) throw new AssertionError("No target without a player");
             });
             context.getInput().pressKey(InputConstants.KEY_RBRACKET);
             context.waitFor(mc -> mc.gui.screen() instanceof Panel, 20);

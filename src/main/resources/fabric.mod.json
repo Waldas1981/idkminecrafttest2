@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "id": "prism_crystal",
+  "id": "prism_sword",
   "version": "${version}",
-  "name": "Prism • Crystal PvP",
-  "description": "Client-side combo selection, target tracking and inventory management for permitted Crystal PvP play.",
+  "name": "Prism • Sword, Mace & Minecart",
+  "description": "Client-side sword, mace and TNT minecart attack sequences for permitted PvP practice.",
   "icon": "assets/prism/icon.png",
   "authors": ["Waldas1981"],
   "contact": {

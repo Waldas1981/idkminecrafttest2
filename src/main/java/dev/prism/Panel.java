@@ -4,6 +4,7 @@ import static com.mojang.blaze3d.platform.InputConstants.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -12,7 +13,7 @@ import net.minecraft.network.chat.Component;
 
 final class Panel extends Screen {
 
-    private static final String[] TABS = { "Chrystal", "Utility", "Advanced", "Defense" };
+    private static final String[] TABS = { "Sword", "Mace", "Carts", "Defence" };
     private static final int MINT = 0xff66f1d3,
         WHITE = 0xfff1f3ff,
         MUTED = 0xffa3aec9,
@@ -115,9 +116,12 @@ final class Panel extends Screen {
             g.fill(x + 16 - r, y + 16 + i, x + 17 + r, y + 17 + i, i < 0 ? MINT : LILAC);
         }
         text(g, "P R I S M", x + 29, y + 12, WHITE);
-        button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 86, y + 8, 70, p.auto, () -> p.auto = !p.auto);
-        button(g, p.walk ? "Walk: ON" : "Walk: OFF", x + 159, y + 8, 57, p.walk, () -> p.walk = !p.walk);
-        text(g, p.enabled.size() + " enabled", x + w - 89, y + 12, MINT);
+        button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 86, y + 8, 66, p.auto, () -> p.auto = !p.auto);
+        button(g, p.walk ? "Walk: ON" : "Walk: OFF", x + 155, y + 8, 54, p.walk, () -> p.walk = !p.walk);
+        button(g, p.assist ? "Assist: ON" : "Assist: OFF", x + 212, y + 8, 64, p.assist, () ->
+            p.assist = !p.assist
+        );
+        text(g, p.enabled.size() + " on", x + w - 64, y + 12, MINT);
         button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
         int tw = (w - 16) / 4;
         for (int i = 0; i < 4; i++) {
@@ -129,7 +133,7 @@ final class Panel extends Screen {
             rh = (h - 122) / 5,
             n = 0;
         String hint = p.auto
-            ? (p.combo ? "Tap +   /   Auto Combo   /   @ Stop all" : "Tap +   /   Cycle   /   @ Stop all")
+            ? "Hold Attack while your crosshair is on a player"
             : "Auto paused    /    @ Stop all";
         for (Move m : Move.values())
             if (m.section == tab) {
@@ -138,7 +142,7 @@ final class Panel extends Screen {
                 n++;
                 boolean hot = area(a, b, cw - 4, rh - 3, () -> p.toggle(m)),
                     on = p.enabled.contains(m);
-                if (hot) hint = p.canTrack(m) ? m.hint : "Paused by Hitbox lock (Utility)";
+                if (hot) hint = m.hint;
                 box(g, a, b, cw - 4, rh - 3, hot ? 0xff343856 : on ? 0xff1a363d : 0xff1c2133);
                 int mid = b + (rh - 3) / 2;
                 if (!p.combo && p.selected == m) g.fill(a, b + 3, a + 2, b + rh - 6, MINT);
@@ -147,56 +151,44 @@ final class Panel extends Screen {
                 box(g, s, mid - 5, 19, 10, on ? MINT : 0xff46516b);
                 box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
             }
-        if (tab == 1) {
-            int row = y + 54 + 4 * rh;
-            button(g, "Hitbox lock: " + (p.hitbox ? "ON" : "OFF"), x + 9, row, cw - 4, p.hitbox, () ->
-                p.hitbox = !p.hitbox
-            );
-            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + cw + 5) hint =
-                "Track player except when placing a block";
-        }
-        if (tab == 0) {
-            int row = y + 54 + 4 * rh;
-            int third = (w - 16) / 3;
-            button(
-                g,
-                "Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
-                x + 9,
-                row,
-                third - 4,
-                p.combo && p.auto,
-                () -> {
-                    p.combo = !p.auto || !p.combo;
-                    p.auto = true;
-                }
-            );
-            button(
-                g,
-                p.placementReady() ? "Auto Place ready" : "Auto Place",
-                x + 9 + third,
-                row,
-                third - 4,
-                p.placementReady(),
-                p::autoPlace
-            );
-            button(
-                g,
-                p.allCombosReady() ? "All combos ready" : "Enable All Combos",
-                x + 9 + 2 * third,
-                row,
-                third - 4,
-                p.allCombosReady(),
-                p::allCombos
-            );
-            if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
-                hint = switch ((mx - x - 9) / third) {
-                    case 0 -> "ON: rotate ready combos. OFF: fixed order.";
-                    case 1 -> "Enable crystal and anchor starters + auto aim";
-                    default -> p.hitbox
-                        ? "Enable all; hitbox lock skips off-target moves"
-                        : "All 27 sequences, including pearls and digging";
-                };
+        int row = y + 54 + 4 * rh;
+        int third = (w - 16) / 3;
+        button(
+            g,
+            "Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
+            x + 9,
+            row,
+            third - 4,
+            p.combo && p.auto,
+            () -> {
+                p.combo = !p.auto || !p.combo;
+                p.auto = true;
             }
+        );
+        button(
+            g,
+            p.attacksReady() ? "Attacks ready" : "Enable Attacks",
+            x + 9 + third,
+            row,
+            third - 4,
+            p.attacksReady(),
+            p::attacks
+        );
+        button(
+            g,
+            p.allReady() ? "All moves ready" : "Enable All Moves",
+            x + 9 + 2 * third,
+            row,
+            third - 4,
+            p.allReady(),
+            p::all
+        );
+        if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
+            hint = switch ((mx - x - 9) / third) {
+                case 0 -> "ON: pick by situation. OFF: fixed order.";
+                case 1 -> "Sword, mace and TNT minecart moves";
+                default -> "Adds shield, apple and offhand totem";
+            };
         }
         boolean keys = my >= y + h - 24 && my < y + h && mx >= x + 9 && mx < x + w - 64;
         if (keys) hint = "Use: " + bindings.use() + "  /  Attack: " + bindings.attack();
@@ -205,22 +197,21 @@ final class Panel extends Screen {
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);
         timing(g, x + 9, y + h - 43, cw - 4, false);
         timing(g, x + 9 + cw, y + h - 43, cw - 4, true);
-        String status = bindings.conflict() != null
-            ? bindings.conflict()
-            : !p.auto
-                ? "Auto paused"
-                : p.selected == null
-                    ? "Enable a move to start"
-                    : "Tap + or " + bindings.lock() + "  /  " + AutoAim.LOCK_RANGE + " blocks";
-        if (runner.hasSelection()) status = "Player locked / @ to stop";
-        if (keys && bindings.conflict() == null) status = "Slots: " + bindings.hotbar();
+        String status = !p.auto
+            ? "Auto paused"
+            : p.enabled.isEmpty()
+                ? "Enable a move to start"
+                : runner.automatic()
+                    ? "Running a sequence"
+                    : "Hold Attack + aim at a player";
+        if (keys) status = "Slots: " + bindings.hotbar();
         while (status.length() > 1 && font.width(status) > w - 80) status = status.substring(
             0,
             status.length() - 1
         );
-        text(g, status, x + 12, y + h - 17, bindings.conflict() == null ? MINT : 0xffff8877);
+        text(g, status, x + 12, y + h - 17, MINT);
         button(g, "All off", x + w - 63, y + h - 21, 52, false, () -> {
-            runner.shutdown();
+            runner.shutdown(Minecraft.getInstance());
             p.allOff();
         });
     }
