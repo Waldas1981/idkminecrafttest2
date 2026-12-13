@@ -17,10 +17,14 @@ record Placement(BlockPos rail) {
 
     // Trace to just inside a surface. A neighboring block in front invalidates the candidate.
     static BlockHitResult trace(Minecraft mc, BlockPos support, boolean requireTop) {
+        return trace(mc, support, .99, requireTop);
+    }
+
+    static BlockHitResult trace(Minecraft mc, BlockPos support, double height, boolean requireTop) {
         var player = mc.player;
         Vec3 eye = player.getEyePosition();
         double range = player.blockInteractionRange();
-        var end = new Vec3(support.getX() + .5, support.getY() + .99, support.getZ() + .5);
+        var end = new Vec3(support.getX() + .5, support.getY() + height, support.getZ() + .5);
         var hit = mc.level.clip(
             new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player)
         );

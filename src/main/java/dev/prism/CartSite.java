@@ -15,7 +15,7 @@ final class CartSite {
         double bestScore = Double.POSITIVE_INFINITY;
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
             var feet = origin.offset(dx, 0, dz);
-            if (!mc.level.getBlockState(feet).isAir()) continue;
+            if (!mc.level.getBlockState(feet).isAir() || !mc.level.getBlockState(feet.above()).isAir()) continue;
             if (!mc.level.getBlockState(feet.below()).isSolidRender()) continue;
             if (overlaps(feet, target.getBoundingBox()) || overlaps(feet, p.getBoundingBox())) continue;
             double reach = Math.hypot(feet.getX() + .5 - p.getX(), feet.getZ() + .5 - p.getZ());

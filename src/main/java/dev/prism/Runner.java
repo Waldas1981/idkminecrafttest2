@@ -27,12 +27,12 @@ import net.minecraft.world.phys.EntityHitResult;
  */
 final class Runner {
 
-    static final double REACH = 3.0;
+    static final double REACH = 3.4;
     private final Profile profile;
     private final Set<KeyMapping> pressed = new HashSet<>();
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
     private final EnumMap<Move, Integer> attempts = new EnumMap<>(Move.class);
-    private int index, wait, ticks, cooldown, stalled, offTarget, swapWait;
+    private int index, wait, ticks, cooldown, stalled, offTarget, swapWait, sprintTries, critTries;
     private Move running, lastMove;
     private Player target;
     private LocalPlayer owner;
@@ -79,6 +79,7 @@ final class Runner {
         target = null;
         running = null;
         index = wait = stalled = offTarget = 0;
+        sprintTries = critTries = 0;
         pendingRail = null;
         rail = null;
     }
@@ -194,6 +195,7 @@ final class Runner {
             return;
         }
         stalled = 0;
+        sprintTries = critTries = 0;
         index++;
         wait = profile.waitTicks();
         if (step == JUMP) wait = 2;
@@ -342,17 +344,20 @@ final class Runner {
                 if (!(mc.hitResult instanceof EntityHitResult hit) || hit.getEntity() != target) {
                     return "Aim at player";
                 }
-                if (owner.distanceToSqr(target) > REACH * REACH) return "Too far";
                 boolean crit = move == CRIT || move == MACE_SMASH || move == MACE_SWORD;
                 if (crit && (p.onGround() || p.fallDistance <= 0f)) return "Wait for fall";
-                if (crit && p.isSprinting()) {
+                // A sprint cannot persist while standing still; fall back to a normal swing.
+                if (crit && p.isSprinting() && critTries < 3) {
                     p.setSprinting(false);
                     sprinted = false;
+                    critTries++;
                     return "Steady for crit";
                 }
-                if (step == SPRINT_HIT && !p.isSprinting()) {
+                if (step == SPRINT_HIT && !p.isSprinting() && sprintTries < 6) {
                     p.setSprinting(true);
                     sprinted = true;
+                    press(mc.options.keyUp);
+                    sprintTries++;
                     return "Sprinting";
                 }
                 if (p.getAttackStrengthScale(0.5f) < 0.95f) return "Recovering";
@@ -405,7 +410,7 @@ final class Runner {
                 var pos = rail.above();
                 if (mc.level.getBlockState(pos).getBlock() != Blocks.RAIL) return "Waiting for rail";
                 if (!material(mc, Items.TNT_MINECART)) return "Need TNT minecart";
-                var face = Placement.trace(mc, pos, false);
+                var face = Placement.trace(mc, pos, .1, false);
                 if (face == null) return "Aim at rail";
                 if (!AutoAim.faceBlock(p, face.getLocation())) return "Turning to rail";
                 if (!mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, face).consumesAction()) {
