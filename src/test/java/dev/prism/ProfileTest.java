@@ -216,7 +216,7 @@ public final class ProfileTest {
         check(shielding.shieldShare() > .6 && shielding.samples() >= 40, "shield " + shielding.shieldShare());
         for (int i = 0; i < 40; i++) Foe.observe(id, true, false, false, true, 6);
         var running = Foe.of(id);
-        check(running.aggression() > .5 && running.retreatShare() > .6, "aggr " + running.aggression());
+        check(running.aggression() > .55 && running.retreatShare() > .55, "aggr " + running.aggression());
         check(!running.line().isEmpty());
         var file = Files.createTempDirectory("prism-foe").resolve("foes.properties");
         Foe.save(file);

@@ -116,10 +116,10 @@ final class Foe {
         if (id == null) return;
         MEMORY.compute(id, (key, old) -> {
             Model model = old == null ? new Model() : old;
-            model.aggression.decay(.995);
-            model.shield.decay(.995);
-            model.crit.decay(.995);
-            model.retreat.decay(.995);
+            model.aggression.decay(.97);
+            model.shield.decay(.97);
+            model.crit.decay(.97);
+            model.retreat.decay(.97);
             model.aggression.observe(hitUs);
             model.shield.observe(shielding);
             model.crit.observe(hitUs && airborne);
