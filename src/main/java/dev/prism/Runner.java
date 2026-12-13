@@ -54,6 +54,7 @@ final class Runner {
     private static final Path FOES = Path.of("config", "prism.opponents");
     private final Learner learner = new Learner();
     private String why, moveContext, foeLine = "";
+    private List<String> mathLines = List.of();
     private double dealt, taken, lastMyHealth = -1, lastTargetHealth = -1, lastDistance = -1;
     private int saveTimer;
     private boolean hitWindow;
@@ -126,6 +127,10 @@ final class Runner {
 
     String foeLine() {
         return foeLine;
+    }
+
+    List<String> mathLines() {
+        return mathLines;
     }
 
     int learnedArms() {
@@ -403,7 +408,9 @@ final class Runner {
         if (profile.assist) {
             boolean head =
                 running == CRIT || running == CRIT_CHAIN || running == MACE_SMASH || running == MACE_SWORD;
-            if (head) AutoAim.trackHead(owner, target);
+            double speed = Math.hypot(target.getDeltaMovement().x, target.getDeltaMovement().z);
+            if (speed > .12 && owner.distanceToSqr(target) > 16) AutoAim.trackLead(owner, target, 2);
+            else if (head) AutoAim.trackHead(owner, target);
             else AutoAim.track(owner, target);
         }
         act = Brain.choose(scene(mc), act);
@@ -514,6 +521,7 @@ final class Runner {
             }
             why = top.reason();
             moveContext = Planner.context(situation);
+            mathLines = Planner.telemetry(situation, profile.learning ? learner : null);
             return top.move();
         }
         Move candidate = lastMove == null ? profile.selected : profile.nextAfter(lastMove);
@@ -720,7 +728,14 @@ final class Runner {
         } else if (distance < 1.2) {
             backward = Footing.clear(mc, true);
         } else if (Footing.clear(mc, false)) {
-            left = (ticks / 25) % 2 == 0;
+            // Circle toward the side they are not facing, flipping every two seconds.
+            int sign = Geometry.flankSign(
+                owner.getX() - target.getX(),
+                owner.getZ() - target.getZ(),
+                target.getYRot()
+            );
+            if ((ticks / 40) % 2 == 1) sign = -sign;
+            left = sign > 0;
             right = !left;
         }
         if (forward) {

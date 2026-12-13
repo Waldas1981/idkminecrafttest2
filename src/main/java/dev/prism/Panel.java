@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
 
 final class Panel extends Screen {
 
-    private static final String[] TABS = { "Sword", "Mace", "Traps", "Defence", "Mind" };
+    private static final String[] TABS = { "Sword", "Mace", "Traps", "Defence", "Mind", "Math" };
     private static final int MINT = 0xff66f1d3,
         WHITE = 0xfff1f3ff,
         MUTED = 0xffa3aec9,
@@ -195,6 +195,15 @@ final class Panel extends Screen {
             text(g, "Why: " + why, x + 12, by + 41, LILAC);
             text(g, "Learned arms " + runner.learnedArms(), x + 12, by + 51, MUTED);
             hint = "Prediction + opponent model + UCB bandit pick the move";
+        }
+        if (tab == 5) {
+            int ly = y + 56;
+            for (String line : runner.mathLines()) {
+                text(g, line, x + 12, ly, WHITE);
+                ly += 11;
+            }
+            text(g, "Beta priors, UCB1-Tuned and kill odds - live", x + 12, ly + 3, MUTED);
+            hint = "Every number above is computed this tick from geometry and history";
         }
         if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
             hint = switch ((mx - x - 9) / qw) {

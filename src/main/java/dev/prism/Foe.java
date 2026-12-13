@@ -7,9 +7,10 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Per-player behaviour model built from what we can actually see: how often they
- * land hits, how much they shield, whether they crit or run away, and the range
- * they like to fight at. Exponentially weighted so recent habits dominate.
+ * Bayesian opponent model. Each habit is a Beta posterior, updated once per
+ * observation window and slowly discounted so recent behaviour dominates. The
+ * posterior spread is exposed as uncertainty, which the planner uses to stay
+ * conservative until it has actually seen enough.
  */
 final class Foe {
 
@@ -19,22 +20,31 @@ final class Foe {
         double critShare,
         double retreatShare,
         double distance,
-        int samples
+        int samples,
+        double uncertainty
     ) {
-        static final Snapshot UNKNOWN = new Snapshot(.35, .15, .15, .15, 3, 0);
+        static final Snapshot UNKNOWN = new Snapshot(.33, .2, .2, .2, 3, 0, .18);
 
         String line() {
             return String.format(
-                "shield %d%% / crit %d%% / run %d%% / %.1fm",
+                "shield %d%% / crit %d%% / run %d%% / %.1fm / ±%d%%",
                 Math.round(shieldShare * 100),
                 Math.round(critShare * 100),
                 Math.round(retreatShare * 100),
-                distance
+                distance,
+                Math.round(uncertainty * 100)
             );
         }
     }
 
-    private record Model(double aggression, double shield, double crit, double retreat, double distance, int samples) {}
+    private static final class Model {
+        final Beta aggression = new Beta(3, 6);
+        final Beta shield = new Beta(2, 8);
+        final Beta crit = new Beta(2, 8);
+        final Beta retreat = new Beta(2, 8);
+        double distance = 3;
+        int samples;
+    }
 
     private static final Map<UUID, Model> MEMORY = new ConcurrentHashMap<>();
     private static boolean loaded;
@@ -54,21 +64,27 @@ final class Foe {
         }
         for (String name : props.stringPropertyNames()) {
             String[] parts = props.getProperty(name, "").split(",");
-            if (parts.length < 6) continue;
+            if (parts.length < 10) continue;
             try {
-                MEMORY.put(
-                    UUID.fromString(name),
-                    new Model(
-                        Double.parseDouble(parts[0]),
-                        Double.parseDouble(parts[1]),
-                        Double.parseDouble(parts[2]),
-                        Double.parseDouble(parts[3]),
-                        Double.parseDouble(parts[4]),
-                        Integer.parseInt(parts[5])
-                    )
-                );
+                Model m = new Model();
+                set(m.aggression, parts[0], parts[1], 3, 6);
+                set(m.shield, parts[2], parts[3], 2, 8);
+                set(m.crit, parts[4], parts[5], 2, 8);
+                set(m.retreat, parts[6], parts[7], 2, 8);
+                m.distance = Double.parseDouble(parts[8]);
+                m.samples = Integer.parseInt(parts[9]);
+                MEMORY.put(UUID.fromString(name), m);
             } catch (IllegalArgumentException ignored) {}
         }
+    }
+
+    private static void set(Beta beta, String alpha, String betaCount, double priorA, double priorB) {
+        // Posteriors are restored by observing the difference from the prior counts.
+        double a = Double.parseDouble(alpha), b = Double.parseDouble(betaCount);
+        int successes = (int) Math.round(Math.max(0, a - priorA));
+        int failures = (int) Math.round(Math.max(0, b - priorB));
+        for (int i = 0; i < successes; i++) beta.observe(true);
+        for (int i = 0; i < failures; i++) beta.observe(false);
     }
 
     static synchronized void save(Path file) {
@@ -77,7 +93,11 @@ final class Foe {
             Model m = entry.getValue();
             props.setProperty(
                 entry.getKey().toString(),
-                m.aggression() + "," + m.shield() + "," + m.crit() + "," + m.retreat() + "," + m.distance() + "," + m.samples()
+                m.aggression.alpha() + "," + m.aggression.beta() + "," +
+                m.shield.alpha() + "," + m.shield.beta() + "," +
+                m.crit.alpha() + "," + m.crit.beta() + "," +
+                m.retreat.alpha() + "," + m.retreat.beta() + "," +
+                m.distance + "," + m.samples
             );
         }
         try {
@@ -92,25 +112,38 @@ final class Foe {
         }
     }
 
-    /** One observation window. Weight 0.06 keeps roughly the last 15 seconds dominant. */
     static void observe(UUID id, boolean hitUs, boolean shielding, boolean airborne, boolean retreating, double distance) {
         if (id == null) return;
-        double w = .06;
         MEMORY.compute(id, (key, old) -> {
-            Model base = old == null ? new Model(.35, .15, .15, .15, distance, 0) : old;
-            double aggression = mix(base.aggression(), hitUs ? 1 : 0, w);
-            double shield = mix(base.shield(), shielding ? 1 : 0, w);
-            double crit = mix(base.crit(), hitUs && airborne ? 1 : 0, w);
-            double retreat = mix(base.retreat(), retreating ? 1 : 0, w);
-            double range = clampRange(mix(base.distance(), distance, w));
-            return new Model(aggression, shield, crit, retreat, range, Math.min(10_000, base.samples() + 1));
+            Model model = old == null ? new Model() : old;
+            model.aggression.decay(.995);
+            model.shield.decay(.995);
+            model.crit.decay(.995);
+            model.retreat.decay(.995);
+            model.aggression.observe(hitUs);
+            model.shield.observe(shielding);
+            model.crit.observe(hitUs && airborne);
+            model.retreat.observe(retreating);
+            model.distance = model.distance * .94 + Math.max(1.5, Math.min(8, distance)) * .06;
+            model.samples = Math.min(100_000, model.samples + 1);
+            return model;
         });
     }
 
     static Snapshot of(UUID id) {
         Model m = id == null ? null : MEMORY.get(id);
-        if (m == null || m.samples() < 4) return Snapshot.UNKNOWN;
-        return new Snapshot(m.aggression(), m.shield(), m.crit(), m.retreat(), m.distance(), m.samples());
+        if (m == null || m.samples < 4) return Snapshot.UNKNOWN;
+        double doubt =
+            (m.aggression.sd() + m.shield.sd() + m.crit.sd() + m.retreat.sd()) / 4;
+        return new Snapshot(
+            m.aggression.mean(),
+            m.shield.mean(),
+            m.crit.mean(),
+            m.retreat.mean(),
+            m.distance,
+            m.samples,
+            Math.max(.01, Math.min(.25, doubt))
+        );
     }
 
     /** Test hook: forget everything, including the one-time load flag. */
@@ -125,13 +158,5 @@ final class Foe {
 
     static int size() {
         return MEMORY.size();
-    }
-
-    private static double mix(double old, double sample, double w) {
-        return old * (1 - w) + sample * w;
-    }
-
-    private static double clampRange(double value) {
-        return Math.max(1.5, Math.min(8, value));
     }
 }

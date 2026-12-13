@@ -42,6 +42,42 @@ final class Predict {
         return clamp((theirKill - myKill + margin) / 3.0, -1, 1);
     }
 
+    /** Probability at least one of n independent swings lands. */
+    static double killProbability(double hitChance, int swings) {
+        return 1 - Math.pow(1 - clamp(hitChance, 0, .99), Math.max(0, swings));
+    }
+
+    /** Swings needed to remove a health pool at a given per-swing damage. */
+    static double swingsToKill(double targetHealth, double damage) {
+        if (damage <= .05) return 999;
+        return Math.ceil(targetHealth / damage);
+    }
+
+    /** Expected damage per second from a swing chance, damage and swing cadence. */
+    static double expectedDps(double hitChance, double damage, double swingsPerSecond) {
+        return clamp(hitChance, 0, 1) * Math.max(0, damage) * Math.max(0, swingsPerSecond);
+    }
+
+    /** Probability we survive n incoming swings. */
+    static double survivalProbability(double hitChance, double damage, double health, int swings) {
+        if (damage <= 0) return 1;
+        int lethal = (int) Math.floor(health / damage);
+        if (lethal >= swings) return 1;
+        double hit = clamp(hitChance, 0, 1);
+        double surviveAll = 0;
+        for (int k = 0; k <= lethal; k++) {
+            surviveAll += binomial(swings, k) * Math.pow(hit, k) * Math.pow(1 - hit, swings - k);
+        }
+        return clamp(surviveAll, 0, 1);
+    }
+
+    static double binomial(int n, int k) {
+        if (k < 0 || k > n) return 0;
+        double result = 1;
+        for (int i = 1; i <= k; i++) result = result * (n - k + i) / i;
+        return result;
+    }
+
     static double clamp(double value) {
         return clamp(value, 0, 1);
     }

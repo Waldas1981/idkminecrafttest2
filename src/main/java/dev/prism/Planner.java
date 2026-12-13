@@ -81,13 +81,16 @@ final class Planner {
         double risk = s.theirDps() * exposure * (s.blocking() ? 1.15 : 1.0);
         double trade = Predict.trade(s.health(), s.theirDps(), s.theirHealth(), s.myDps(), 0);
         double baseline = s.plan() == null ? 0 : s.plan().score(move) * .35;
+        double doubt = foe.uncertainty();
 
         if (RECOVERY.contains(move)) {
             double value = (1 - hp) * 90 + (s.critical() ? 30 : 0) + (s.hurt() ? 12 : 0);
             if (move == SHIELD || move == GUARD) {
-                value = 16 + (s.hurt() ? 18 : 0) + foe.aggression() * 22 + (s.blocking() ? 6 : 0);
+                value = 16 + (s.hurt() ? 18 : 0) + foe.aggression() * 22 + (s.blocking() ? 6 : 0) + foe.uncertainty() * 20;
             }
-            if (move == RETREAT) value = (s.critical() ? 48 : 8) + foe.aggression() * 18 - s.distance() * 1.2;
+            if (move == RETREAT) {
+                value = (s.critical() ? 48 : 8) + foe.aggression() * 18 + foe.uncertainty() * 10 - s.distance() * 1.2;
+            }
             if (move == ESCAPE) value = (s.critical() ? 40 : 0) + (hp < .2 ? 20 : 0);
             if (move == TURTLE) value -= 8;
             value -= s.distance() * 1.1;
@@ -99,10 +102,26 @@ final class Planner {
         double safety = trade * 12;
         double penalty = risk * 2.0;
         double lowHealth = hp < .35 ? -26 : hp < .2 ? -24 : 0;
-        double utility = tempo + safety - penalty + lowHealth + matchup(move, s, foe) + control(move) + baseline;
+        double killSoon = Predict.killProbability(chance, 3);
+        double pressure = killSoon > .55 && trade > 0 ? 10 : 0;
+        double caution = defensive(move) ? doubt * 22 : -doubt * 8;
+        double utility =
+            tempo +
+            safety -
+            penalty +
+            lowHealth +
+            matchup(move, s, foe) +
+            control(move) +
+            baseline +
+            pressure +
+            caution;
         // A move that cannot connect at this distance is only worth its control value.
         if (chance <= 0.01 && control(move) <= 0) utility -= 30;
         return utility;
+    }
+
+    private static boolean defensive(Move move) {
+        return move == SHIELD || move == GUARD || move == BACKSTEP || move == RETREAT || move == ESCAPE;
     }
 
     private static double expectedDamage(Move move) {
@@ -177,5 +196,36 @@ final class Planner {
         if (s.aimError() > 8) return "crosshair off - steady the aim";
         if (move == MACE_SMASH || move == MACE_SWORD) return "mace beats their armour";
         return "best expected trade at " + String.format("%.1f", s.distance()) + "m";
+    }
+
+    /** The numbers behind the choice, for the Math tab. */
+    static java.util.List<String> telemetry(Situation s, Learner learner) {
+        double chance = Predict.hitChance(s.distance(), s.reach(), s.aimError(), s.targetSpeed());
+        double dps = Predict.expectedDps(chance, 8, .7);
+        double trade = Predict.trade(s.health(), s.theirDps(), s.theirHealth(), s.myDps(), 0);
+        double swings = Predict.swingsToKill(s.theirHealth(), 8 * .7);
+        double killThree = Predict.killProbability(chance, 3);
+        double surviveTwo = Predict.survivalProbability(.6, 6, s.health(), 2);
+        Foe.Snapshot foe = s.foe();
+        String best = learner == null ? "-" : learner.best(context(s));
+        return java.util.List.of(
+            String.format("hit %.0f%%   aim %.1f deg   range %.2f / %.2f", chance * 100, s.aimError(), s.distance(), s.reach()),
+            String.format("dps %.1f vs %.1f   trade %+.2f", dps, s.theirDps(), trade),
+            String.format("kill in 3 swings %.0f%%   need %.0f swings", killThree * 100, swings),
+            String.format("survive 2 hits %.0f%%   hp %.0f / %.0f", surviveTwo * 100, s.health(), s.maxHealth()),
+            String.format(
+                "foe shield %.2f±%.2f  crit %.2f  run %.2f",
+                foe.shieldShare(),
+                foe.uncertainty(),
+                foe.critShare(),
+                foe.retreatShare()
+            ),
+            String.format(
+                "arms %d   best %s   context %s",
+                learner == null ? 0 : learner.size(),
+                best == null ? "-" : best,
+                context(s)
+            )
+        );
     }
 }

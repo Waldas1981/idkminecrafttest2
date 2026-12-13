@@ -174,12 +174,12 @@ public final class ProfileTest {
         var calm = Foe.Snapshot.UNKNOWN;
         check(top(Planner.rank(List.of(GAP, SWORD_COMBO), scene(false, false, true, false, 20, calm), null)) == SWORD_COMBO);
         check(top(Planner.rank(List.of(GAP, SWORD_COMBO), scene(true, false, true, false, 5, calm), null)) == GAP);
-        var shielder = new Foe.Snapshot(.5, .8, .2, .2, 3, 40);
+        var shielder = new Foe.Snapshot(.5, .8, .2, .2, 3, 40, .1);
         check(
             top(Planner.rank(List.of(SHIELD_BREAK, SWORD_COMBO), scene(false, false, true, true, 20, shielder), null)) ==
             SHIELD_BREAK
         );
-        var runner = new Foe.Snapshot(.3, .1, .1, .7, 4, 40);
+        var runner = new Foe.Snapshot(.3, .1, .1, .7, 4, 40, .1);
         check(top(Planner.rank(List.of(WEB, SWORD_COMBO), scene(false, false, false, false, 20, runner), null)) == WEB);
         var ranked = Planner.rank(List.of(GAP, SWORD_COMBO), scene(true, false, true, false, 5, calm), null);
         check(ranked.get(0).score() > ranked.get(1).score());
@@ -220,6 +220,55 @@ public final class ProfileTest {
         Foe.load(file);
         check(Foe.of(id).samples() >= 40 && Foe.of(id).retreatShare() > .5);
         Foe.reset();
+    }
+
+    @Test
+    void bayes() {
+        var beta = new Beta(2, 2);
+        check(Math.abs(beta.mean() - .5) < 1e-9);
+        for (int i = 0; i < 8; i++) beta.observe(true);
+        check(beta.mean() > .8 && beta.sd() < .12);
+        check(beta.lower(1) < beta.mean() && beta.upper(1) > beta.mean());
+        double before = beta.mean();
+        beta.decay(.5);
+        check(beta.mean() < before && beta.mean() > .5);
+        var random = new java.util.Random(7);
+        double total = 0;
+        for (int i = 0; i < 4000; i++) total += beta.sample(random);
+        check(Math.abs(total / 4000 - beta.mean()) < .04);
+        double draw = beta.sample(random);
+        check(draw >= 0 && draw <= 1);
+    }
+
+    @Test
+    void maths() {
+        check(Predict.killProbability(.5, 3) > .8 && Predict.killProbability(0, 3) == 0);
+        check(Predict.swingsToKill(20, 6) == 4 && Predict.swingsToKill(20, 0) == 999);
+        check(Predict.expectedDps(.5, 6, 1) == 3);
+        check(Predict.survivalProbability(.5, 6, 6, 1) == .5);
+        check(Predict.binomial(4, 2) == 6 && Predict.binomial(4, 9) == 0);
+        double t = Geometry.interceptTime(10, 0, 0, 0, 2);
+        check(Math.abs(t - 5) < 1e-6);
+        var lead = Geometry.lead(0, 0, 1, 0, 3);
+        check(lead[0] == 3 && lead[1] == 0);
+        check(Geometry.facing(0, 3, 0, 10) && !Geometry.facing(3, 0, 0, 10));
+        check(Geometry.flankSign(3, 0, 0) == -1);
+        var calm = Foe.Snapshot.UNKNOWN;
+        var lines = Planner.telemetry(scene(false, false, true, false, 20, calm), null);
+        check(lines.size() == 6 && lines.get(0).contains("%"));
+    }
+
+    @Test
+    void learnerMath() {
+        var learner = new Learner();
+        for (int i = 0; i < 8; i++) learner.reward("c", "A", .6);
+        check(learner.value("c", "A") > .59 && learner.winRate("c", "A") == 1);
+        for (int i = 0; i < 20; i++) learner.reward("c", "B", -1);
+        check(learner.pick("c", List.of("A", "B"), 0).equals("A"));
+        check(learner.best("c").equals("A"));
+        check(learner.score("c", "A") > learner.value("c", "A"));
+        var random = new java.util.Random(3);
+        check(learner.pickThompson("c", List.of("A", "B"), random).equals("A"));
     }
 
     @Test

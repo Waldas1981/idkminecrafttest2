@@ -29,6 +29,13 @@ final class AutoAim {
         return look(p, eye.x, eye.y, eye.z, true);
     }
 
+    /** Aim slightly ahead of a moving target. */
+    static boolean trackLead(LocalPlayer p, Player target, int ticksAhead) {
+        var center = target.getBoundingBox().getCenter();
+        var motion = target.getDeltaMovement();
+        return look(p, center.x + motion.x * ticksAhead, center.y + motion.y * ticksAhead * .5, center.z + motion.z * ticksAhead, true);
+    }
+
     static boolean track(LocalPlayer p, Player target) {
         var center = target.getBoundingBox().getCenter();
         return look(p, center.x, center.y, center.z, true);
