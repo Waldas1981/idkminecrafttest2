@@ -29,8 +29,8 @@ enum Move {
     CART(2, "TNT minecart", "Rail, TNT minecart, then detonate it", PLACE_RAIL, PLACE_CART, IGNITE_CART),
     CART_COMBO(2, "Cart > sword", "Rail, cart, detonate, sword hit", PLACE_RAIL, PLACE_CART, IGNITE_CART, SWITCH_SWORD, HIT),
     OFFHAND(3, "Totem of Undying", "Auto: keep a totem in your offhand", TOTEM),
-    SHIELD(3, "Shield", "Raise a hotbar shield", SHIELD),
-    GAP(3, "Golden apple", "Eat a golden apple", APPLE);
+    SHIELD(3, "Shield", "Raise a hotbar shield", RAISE_SHIELD),
+    GAP(3, "Golden apple", "Eat a golden apple", EAT_APPLE);
 
     final int section;
     final String label, hint;
