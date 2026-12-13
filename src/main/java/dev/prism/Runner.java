@@ -4,7 +4,9 @@ import static dev.prism.Move.*;
 import static dev.prism.Step.*;
 
 import dev.prism.bridge.Clicks;
+import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -48,6 +50,13 @@ final class Runner {
     private int popWindow;
     private int pendingUntil;
     private boolean sprinted;
+    private static final Path BRAIN = Path.of("config", "prism.learning");
+    private static final Path FOES = Path.of("config", "prism.opponents");
+    private final Learner learner = new Learner();
+    private String why, moveContext, foeLine = "";
+    private double dealt, taken, lastMyHealth = -1, lastTargetHealth = -1, lastDistance = -1;
+    private int saveTimer;
+    private boolean hitWindow;
     private Brain.Act act = Brain.Act.IDLE;
     private int kills, deaths, webTries, toolSwaps, webEscapes, mineTries;
     private boolean breaking, dead;
@@ -55,6 +64,12 @@ final class Runner {
 
     Runner(Profile profile) {
         this.profile = profile;
+        try {
+            learner.load(BRAIN);
+            Foe.load(FOES);
+        } catch (RuntimeException e) {
+            System.err.println("Prism: learning could not be restored");
+        }
     }
 
     boolean automatic() {
@@ -105,7 +120,24 @@ final class Runner {
         return lastPrompt;
     }
 
+    String why() {
+        return why;
+    }
+
+    String foeLine() {
+        return foeLine;
+    }
+
+    int learnedArms() {
+        return learner.size();
+    }
+
     private void finish(Minecraft mc) {
+        if (running != null && profile.learning && moveContext != null) {
+            double reward = Math.tanh((dealt * .5 - taken * .35) / 6.0);
+            learner.reward(moveContext, running.name(), reward);
+        }
+        dealt = taken = 0;
         endWalk(mc);
         lastMove = running;
         running = null;
@@ -126,6 +158,7 @@ final class Runner {
 
     void shutdown(Minecraft mc) {
         pause(mc);
+        saveBrain();
         engagement.clear();
         popWindow = 0;
         hadTotem = false;
@@ -150,6 +183,9 @@ final class Runner {
         breaking = false;
         webTries = 0;
         mineTries = 0;
+        dealt = taken = 0;
+        lastMyHealth = lastTargetHealth = lastDistance = -1;
+        why = null;
         act = Brain.Act.IDLE;
         lastPrompt = null;
     }
@@ -363,6 +399,7 @@ final class Runner {
             stop(mc);
             target = remembered;
         }
+        observe(mc);
         if (profile.assist) {
             boolean head =
                 running == CRIT || running == CRIT_CHAIN || running == MACE_SMASH || running == MACE_SWORD;
@@ -456,29 +493,103 @@ final class Runner {
     }
 
     private Move choose(Minecraft mc, boolean far, boolean heal) {
+        Loadout kit = new Loadout(mc);
         if (profile.combo) {
-            Loadout kit = new Loadout(mc);
-            Move best = situation().best(
-                profile.enabled,
-                m ->
-                    (!far || recovery(m)) &&
-                    (!heal || recovery(m)) &&
-                    used.getOrDefault(m, 0) <= ticks &&
-                    kit.ready(m),
-                attempts
-            );
-            if (best == null && !far && kit.ready(STRIKE)) best = STRIKE;
-            return best;
+            Planner.Situation situation = situation(mc);
+            List<Move> candidates = new ArrayList<>();
+            for (Move move : profile.enabled) {
+                if (move.passive() || move.internal()) continue;
+                if ((far || heal) && !recovery(move)) continue;
+                if (used.getOrDefault(move, 0) > ticks) continue;
+                if (!kit.ready(move)) continue;
+                candidates.add(move);
+            }
+            if (candidates.isEmpty()) return !far && kit.ready(STRIKE) ? STRIKE : null;
+            List<Planner.Ranked> ranked = Planner.rank(candidates, situation, profile.learning ? learner : null);
+            Planner.Ranked top = ranked.get(0);
+            // A little unpredictability: sometimes take a near-equal second choice.
+            if (ranked.size() > 1 && ThreadLocalRandom.current().nextDouble() < .12) {
+                Planner.Ranked second = ranked.get(1);
+                if (second.score() > top.score() * .9) top = second;
+            }
+            why = top.reason();
+            moveContext = Planner.context(situation);
+            return top.move();
         }
         Move candidate = lastMove == null ? profile.selected : profile.nextAfter(lastMove);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
             if ((!far || recovery(candidate)) && (!heal || recovery(candidate)) && used.getOrDefault(candidate, 0) <= ticks) {
+                why = "fixed order";
+                moveContext = "fixed";
                 return candidate;
             }
             candidate = profile.nextAfter(candidate);
         }
-        if (!far && new Loadout(mc).ready(STRIKE)) return STRIKE;
+        if (!far && kit.ready(STRIKE)) return STRIKE;
         return null;
+    }
+
+    private Planner.Situation situation(Minecraft mc) {
+        double distance = Math.sqrt(owner.distanceToSqr(target));
+        Foe.Snapshot foe = Foe.of(target.getUUID());
+        double speed = Math.hypot(target.getDeltaMovement().x, target.getDeltaMovement().z);
+        double theirDps = 6.0 * (.4 + foe.aggression());
+        return new Planner.Situation(
+            distance,
+            REACH,
+            owner.getHealth(),
+            owner.getMaxHealth(),
+            hurt(),
+            critical(),
+            distance <= REACH,
+            target.isBlocking(),
+            AutoAim.aimError(owner, target),
+            speed,
+            target.getHealth(),
+            8.0,
+            theirDps,
+            foe,
+            plan()
+        );
+    }
+
+    private void observe(Minecraft mc) {
+        if (target == null || owner == null) return;
+        double mine = owner.getHealth(), theirs = target.getHealth();
+        if (lastMyHealth >= 0 && mine < lastMyHealth) {
+            taken += lastMyHealth - mine;
+            hitWindow = true;
+        }
+        if (lastTargetHealth >= 0 && theirs < lastTargetHealth) dealt += lastTargetHealth - theirs;
+        double distance = Math.sqrt(owner.distanceToSqr(target));
+        if (ticks % 4 == 0) {
+            Foe.observe(
+                target.getUUID(),
+                hitWindow,
+                target.isBlocking(),
+                !target.onGround(),
+                lastDistance > 0 && distance > lastDistance + .05,
+                distance
+            );
+            hitWindow = false;
+            foeLine = Foe.of(target.getUUID()).line();
+        }
+        lastDistance = distance;
+        lastMyHealth = mine;
+        lastTargetHealth = theirs;
+        if (++saveTimer >= 1200) {
+            saveTimer = 0;
+            saveBrain();
+        }
+    }
+
+    private void saveBrain() {
+        try {
+            learner.save(BRAIN);
+            Foe.save(FOES);
+        } catch (RuntimeException e) {
+            System.err.println("Prism: learning could not be saved");
+        }
     }
 
     // Low health or a freshly popped totem means recovery takes priority over attacking.
@@ -503,7 +614,7 @@ final class Runner {
         );
     }
 
-    private ComboPlan situation() {
+    private ComboPlan plan() {
         return new ComboPlan(
             target.onGround(),
             owner.distanceToSqr(target) <= REACH * REACH,

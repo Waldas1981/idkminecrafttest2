@@ -83,6 +83,16 @@ final class AutoAim {
         return turn.aligned();
     }
 
+    /** Degrees between where the player looks and the target's centre. */
+    static double aimError(LocalPlayer p, Player target) {
+        var center = target.getBoundingBox().getCenter();
+        double dx = center.x - p.getX(), dy = center.y - p.getEyeY(), dz = center.z - p.getZ();
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz));
+        double pitch = Math.toDegrees(Math.atan2(-dy, Math.hypot(dx, dz)));
+        double dyaw = Motion.yawError(p.getYRot(), yaw);
+        return Math.hypot(dyaw, pitch - p.getXRot());
+    }
+
     static boolean faceBlock(LocalPlayer p, Vec3 point) {
         return look(p, point.x, point.y, point.z, false);
     }

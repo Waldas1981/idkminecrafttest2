@@ -5,6 +5,7 @@ import static dev.prism.Move.*;
 import java.nio.file.Files;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
@@ -121,6 +122,104 @@ public final class ProfileTest {
         restored.save();
         check(!new Profile(file).auto);
         Files.deleteIfExists(file);
+    }
+
+    private static Planner.Situation scene(
+        boolean hurt,
+        boolean critical,
+        boolean inReach,
+        boolean blocking,
+        double health,
+        Foe.Snapshot foe
+    ) {
+        return new Planner.Situation(
+            inReach ? 2.5 : 8,
+            3.4,
+            health,
+            20,
+            hurt,
+            critical,
+            inReach,
+            blocking,
+            2,
+            .2,
+            20,
+            8,
+            6,
+            foe,
+            new ComboPlan(true, inReach, hurt, critical, blocking, false)
+        );
+    }
+
+    private static Move top(List<Planner.Ranked> ranked) {
+        return ranked.get(0).move();
+    }
+
+    @Test
+    void prediction() {
+        double near = Predict.hitChance(1, 3.4, 0, 0);
+        double far = Predict.hitChance(3, 3.4, 0, 0);
+        check(near > far && far > 0);
+        check(Predict.hitChance(4.2, 3.4, 0, 0) == 0);
+        check(Predict.hitChance(2, 3.4, 10, 0) < Predict.hitChance(2, 3.4, 0, 0));
+        check(Predict.hitChance(2, 3.4, 0, .5) < Predict.hitChance(2, 3.4, 0, 0));
+        check(Predict.swingDamage(6, true) > Predict.swingDamage(6, false));
+        check(Predict.surviveSeconds(20, 0) == 999);
+        check(Predict.trade(20, 0, 20, 8, 0) > 0);
+        check(Predict.trade(2, 12, 20, 2, 0) < 0);
+    }
+
+    @Test
+    void planning() {
+        var calm = Foe.Snapshot.UNKNOWN;
+        check(top(Planner.rank(List.of(GAP, SWORD_COMBO), scene(false, false, true, false, 20, calm), null)) == SWORD_COMBO);
+        check(top(Planner.rank(List.of(GAP, SWORD_COMBO), scene(true, false, true, false, 5, calm), null)) == GAP);
+        var shielder = new Foe.Snapshot(.5, .8, .2, .2, 3, 40);
+        check(
+            top(Planner.rank(List.of(SHIELD_BREAK, SWORD_COMBO), scene(false, false, true, true, 20, shielder), null)) ==
+            SHIELD_BREAK
+        );
+        var runner = new Foe.Snapshot(.3, .1, .1, .7, 4, 40);
+        check(top(Planner.rank(List.of(WEB, SWORD_COMBO), scene(false, false, false, false, 20, runner), null)) == WEB);
+        var ranked = Planner.rank(List.of(GAP, SWORD_COMBO), scene(true, false, true, false, 5, calm), null);
+        check(ranked.get(0).score() > ranked.get(1).score());
+        check(!ranked.get(0).reason().isEmpty());
+    }
+
+    @Test
+    void learning() throws Exception {
+        var learner = new Learner();
+        check(learner.pick("ctx", List.of("A", "B"), 0) != null);
+        for (int i = 0; i < 8; i++) learner.reward("ctx", "A", 1);
+        for (int i = 0; i < 8; i++) learner.reward("ctx", "B", -1);
+        check(learner.value("ctx", "A") > .9 && learner.value("ctx", "B") < -.9);
+        check(learner.pick("ctx", List.of("A", "B"), 0).equals("A"));
+        check(learner.pulls("ctx", "A") == 8);
+        var file = Files.createTempDirectory("prism-learn").resolve("brain.properties");
+        learner.save(file);
+        var copy = new Learner();
+        copy.load(file);
+        check(Math.abs(copy.value("ctx", "A") - learner.value("ctx", "A")) < 1e-9);
+        check(copy.pick("ctx", List.of("A", "B"), 0).equals("A"));
+    }
+
+    @Test
+    void opponent() throws Exception {
+        Foe.reset();
+        var id = new UUID(9, 9);
+        for (int i = 0; i < 40; i++) Foe.observe(id, false, true, false, false, 2.5);
+        var shielding = Foe.of(id);
+        check(shielding.shieldShare() > .6 && shielding.samples() >= 40);
+        for (int i = 0; i < 40; i++) Foe.observe(id, true, false, false, true, 6);
+        var running = Foe.of(id);
+        check(running.aggression() > .5 && running.retreatShare() > .6);
+        check(!running.line().isEmpty());
+        var file = Files.createTempDirectory("prism-foe").resolve("foes.properties");
+        Foe.save(file);
+        Foe.reset();
+        Foe.load(file);
+        check(Foe.of(id).samples() >= 40 && Foe.of(id).retreatShare() > .5);
+        Foe.reset();
     }
 
     @Test

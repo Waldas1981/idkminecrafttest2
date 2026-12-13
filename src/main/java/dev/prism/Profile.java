@@ -15,7 +15,8 @@ final class Profile {
     boolean auto = true,
         walk = true,
         combo = true,
-        hud = true;
+        hud = true,
+        learning = true;
     int delay = 1,
         variation = 1,
         eatBelow = 60;
@@ -34,6 +35,7 @@ final class Profile {
             walk = Boolean.parseBoolean(props.getProperty("walk", "true"));
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
             hud = Boolean.parseBoolean(props.getProperty("hud", "true"));
+            learning = Boolean.parseBoolean(props.getProperty("learning", "true"));
             delay = read(props, "delay", 1, 10);
             variation = read(props, "variation", 0, 5);
             eatBelow = read(props, "eatBelow", 30, 90);
@@ -151,6 +153,7 @@ final class Profile {
         props.setProperty("walk", Boolean.toString(walk));
         props.setProperty("combo", Boolean.toString(combo));
         props.setProperty("hud", Boolean.toString(hud));
+        props.setProperty("learning", Boolean.toString(learning));
         props.setProperty("assist", Boolean.toString(assist));
         props.setProperty("handsFree", Boolean.toString(handsFree));
         props.setProperty("fast", Boolean.toString(fast));

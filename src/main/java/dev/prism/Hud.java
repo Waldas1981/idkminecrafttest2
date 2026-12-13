@@ -12,6 +12,7 @@ final class Hud implements HudElement {
     private static final int MINT = 0xff66f1d3,
         WHITE = 0xfff1f3ff,
         MUTED = 0xffa3aec9,
+        LILAC = 0xffbbabff,
         DANGER = 0xffff8877;
 
     @Override
@@ -24,7 +25,7 @@ final class Hud implements HudElement {
         if (!profile.hud) return;
         Runner runner = client.runner();
         var font = mc.font;
-        int x = 6, y = 6, w = 168, h = 58;
+        int x = 6, y = 6, w = 172, h = 67;
         g.fill(x, y, x + w, y + h, 0xa00b0f1c);
         g.fill(x, y, x + 2, y + h, MINT);
         g.text(font, "P R I S M   " + runner.phase(), x + 7, y + 5, MINT);
@@ -56,5 +57,8 @@ final class Hud implements HudElement {
         if (tool.length() > 12) tool = tool.substring(0, 12);
         g.text(font, "K " + runner.kills() + "  D " + runner.deaths() + "  Near " + near + "  " + tool,
             x + 7, y + 47, MUTED);
+        String why = runner.why() == null ? "thinking" : runner.why();
+        if (why.length() > 27) why = why.substring(0, 27);
+        g.text(font, why, x + 7, y + 57, LILAC);
     }
 }

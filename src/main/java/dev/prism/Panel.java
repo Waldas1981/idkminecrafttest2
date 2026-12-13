@@ -182,12 +182,19 @@ final class Panel extends Screen {
         );
         if (tab == 4) {
             int by = y + 54 + rh;
-            button(g, p.hud ? "HUD: ON" : "HUD: OFF", x + 9, by, cw - 4, p.hud, () -> p.hud = !p.hud);
-            button(g, "Brain: " + runner.phase(), x + 9 + cw, by, 2 * cw - 8, runner.engaged(), () -> {});
-            String line = "K " + runner.kills() + "  /  D " + runner.deaths() + "  /  Tools swapped " + runner.toolSwaps();
-            text(g, line, x + 12, by + 22, MUTED);
-            text(g, "Mind: auto tool, water clutch and path clearing" , x + 12, by + 32, LILAC);
-            hint = "Utility-scored brain: escape, clutch, dodge, heal, fight, chase";
+            int hw = (cw - 8) / 2;
+            button(g, p.hud ? "HUD: ON" : "HUD: OFF", x + 9, by, hw, p.hud, () -> p.hud = !p.hud);
+            button(g, p.learning ? "Learn: ON" : "Learn: OFF", x + 13 + hw, by, hw, p.learning, () ->
+                p.learning = !p.learning
+            );
+            text(g, "Brain: " + runner.phase(), x + 17 + 2 * hw, by + 4, MINT);
+            text(g, "K " + runner.kills() + "  /  D " + runner.deaths() + "  /  Swaps " + runner.toolSwaps(), x + 12, by + 21, MUTED);
+            text(g, "Foe: " + (runner.foeLine().isEmpty() ? "unseen" : runner.foeLine()), x + 12, by + 31, WHITE);
+            String why = runner.why() == null ? "thinking" : runner.why();
+            while (font.width(why) > w - 30) why = why.substring(0, why.length() - 1);
+            text(g, "Why: " + why, x + 12, by + 41, LILAC);
+            text(g, "Learned arms " + runner.learnedArms(), x + 12, by + 51, MUTED);
+            hint = "Prediction + opponent model + UCB bandit pick the move";
         }
         if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
             hint = switch ((mx - x - 9) / qw) {
