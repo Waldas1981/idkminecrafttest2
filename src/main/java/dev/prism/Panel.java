@@ -157,7 +157,7 @@ final class Panel extends Screen {
                 box(g, s + (on ? 11 : 2), mid - 3, 6, 6, on ? 0xff102b31 : WHITE);
             }
         int row = y + 54 + 4 * rh;
-        int qw = (w - 16) / 4;
+        int qw = (w - 16) / 5;
         button(
             g,
             "Combo: " + (p.combo && p.auto ? "ON" : "OFF"),
@@ -177,16 +177,22 @@ final class Panel extends Screen {
             p.matchKit(new Loadout(Minecraft.getInstance())::ready);
         });
         button(g, p.allReady() ? "All ready" : "All moves", x + 9 + 3 * qw, row, qw - 4, false, p::all);
+        button(g, "Eat <" + p.eatBelow + "%", x + 9 + 4 * qw, row, qw - 4, p.eatBelow >= 70, () ->
+            p.eatBelow = p.eatBelow >= 80 ? 50 : p.eatBelow + 10
+        );
         if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
             hint = switch ((mx - x - 9) / qw) {
                 case 0 -> "ON: pick by situation. OFF: fixed order.";
                 case 1 -> "Swing as soon as the cooldown allows";
                 case 2 -> "Enable every move your inventory can run";
-                default -> "Adds shield, potions, apple and offhand totem";
+                case 3 -> "Adds shield, potions, apple and offhand totem";
+                default -> "Eat, drink and shield below this much health";
             };
         }
         boolean keys = my >= y + h - 24 && my < y + h && mx >= x + 9 && mx < x + w - 64;
-        if (keys) hint = "Use: " + bindings.use() + "  /  Attack: " + bindings.attack();
+        if (keys) hint =
+            "Use " + bindings.use() + "  /  Attack " + bindings.attack() + "  /  Jump " + bindings.jump() +
+            "  /  Sneak " + bindings.sneak();
         while (hint.length() > 1 && font.width(hint) > w - 24) hint = hint.substring(0, hint.length() - 1);
         text(g, saved ? hint : "Could not save config", x + 12, y + h - 63, saved ? LILAC : 0xffff8877);
         g.fill(x + 10, y + h - 49, x + w - 10, y + h - 48, 0xff31354a);

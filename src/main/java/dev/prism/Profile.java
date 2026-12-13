@@ -16,7 +16,8 @@ final class Profile {
         walk = true,
         combo = true;
     int delay = 1,
-        variation = 1;
+        variation = 1,
+        eatBelow = 60;
     private final Path file;
 
     Profile(Path file) {
@@ -33,6 +34,7 @@ final class Profile {
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
             delay = read(props, "delay", 1, 10);
             variation = read(props, "variation", 0, 5);
+            eatBelow = read(props, "eatBelow", 30, 90);
             for (Move m : Move.values()) {
                 if (Boolean.parseBoolean(props.getProperty(m.name()))) {
                     enabled.add(m);
@@ -147,6 +149,7 @@ final class Profile {
         props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);
+        props.setProperty("eatBelow", "" + eatBelow);
         for (Move m : enabled) props.setProperty(m.name(), "true");
         if (selected != null) props.setProperty("selected", selected.name());
         try {

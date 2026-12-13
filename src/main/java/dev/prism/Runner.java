@@ -197,8 +197,8 @@ final class Runner {
             return;
         }
         if (!engagement.active() && profile.handsFree) {
-            Player nearest = AutoAim.nearest(mc, Engagement.KEEP);
-            if (nearest != null) engagement.aim(nearest.getUUID());
+            Player weakest = AutoAim.weakest(mc, AutoAim.SCAN);
+            if (weakest != null) engagement.aim(weakest.getUUID());
         }
         if (!engagement.active()) {
             stop(mc);
@@ -221,9 +221,16 @@ final class Runner {
             stop(mc);
             return;
         }
-        // Hold the engagement while the player is away. Nothing is thrown if they come back.
-        if (state == Engagement.State.WAIT || distance > Engagement.KEEP * Engagement.KEEP) {
+        if (remembered == null || !eligible) {
             stop(mc);
+            return;
+        }
+        // Too far to hit, but still remembered: keep chasing instead of giving up.
+        if (state == Engagement.State.WAIT) {
+            target = remembered;
+            if (profile.assist) AutoAim.track(owner, target);
+            autoMove(mc);
+            say(mc, "Chasing " + remembered.getName().getString());
             return;
         }
         if (remembered != target) {
@@ -239,17 +246,16 @@ final class Runner {
                 return;
             }
             // Recovery moves do not need reach, so low health still heals or backs off.
-            if (owner.distanceToSqr(target) > REACH * REACH && !critical()) {
+            boolean far = owner.distanceToSqr(target) > REACH * REACH;
+            if (far && !hurt()) {
                 say(mc, "Closing distance");
                 guard(mc);
                 return;
             }
-            if (critical() && owner.distanceToSqr(target) > REACH * REACH) {
-                say(mc, "Low health - keeping distance");
-            }
-            running = choose(mc);
+            running = choose(mc, far);
             if (running == null) {
                 cooldown = 3;
+                guard(mc);
                 return;
             }
             index = 0;
@@ -317,18 +323,18 @@ final class Runner {
         }
     }
 
-    private Move choose(Minecraft mc) {
+    private Move choose(Minecraft mc, boolean far) {
         if (profile.combo) {
             Loadout kit = new Loadout(mc);
             return situation().best(
                 profile.enabled,
-                m -> used.getOrDefault(m, 0) <= ticks && kit.ready(m),
+                m -> (!far || recovery(m)) && used.getOrDefault(m, 0) <= ticks && kit.ready(m),
                 attempts
             );
         }
         Move candidate = lastMove == null ? profile.selected : profile.nextAfter(lastMove);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
-            if (used.getOrDefault(candidate, 0) <= ticks) return candidate;
+            if ((!far || recovery(candidate)) && used.getOrDefault(candidate, 0) <= ticks) return candidate;
             candidate = profile.nextAfter(candidate);
         }
         return null;
@@ -339,11 +345,28 @@ final class Runner {
         return popWindow > 0 || owner.getHealth() <= owner.getMaxHealth() * .35f;
     }
 
+    // Hearts scanned against the configured eat threshold.
+    private boolean hurt() {
+        return owner.getHealth() <= owner.getMaxHealth() * profile.eatBelow / 100f;
+    }
+
+    private static boolean recovery(Move move) {
+        return (
+            move == GAP ||
+            move == HEAL ||
+            move == TURTLE ||
+            move == ESCAPE ||
+            move == RETREAT ||
+            move == SHIELD ||
+            move == GUARD
+        );
+    }
+
     private ComboPlan situation() {
         return new ComboPlan(
             target.onGround(),
             owner.distanceToSqr(target) <= REACH * REACH,
-            owner.getHealth() <= owner.getMaxHealth() / 2,
+            hurt(),
             critical(),
             target.isBlocking(),
             target.getHealth() <= 10
@@ -437,6 +460,15 @@ final class Runner {
                 );
                 return select(matches);
             }
+            // No empty slot: replace the held slot as a last resort.
+            mc.gameMode.handleContainerInput(
+                owner.inventoryMenu.containerId,
+                source,
+                inv.getSelectedSlot(),
+                ContainerInput.SWAP,
+                owner
+            );
+            return select(matches);
         }
         return false;
     }
@@ -574,7 +606,8 @@ final class Runner {
             }
             case PLACE_WEB -> {
                 // Cobwebs have no collision, so the block under the player is a valid site.
-                if (site == null) site = CartSite.findFeet(mc, target);
+                var feet = target.blockPosition().below();
+                if (site == null || !site.equals(feet)) site = CartSite.findFeet(mc, target);
                 if (site == null) site = CartSite.find(mc, target);
                 if (site == null) return "Need clear ground";
                 if (!material(mc, Items.COBWEB)) return "Need cobwebs";

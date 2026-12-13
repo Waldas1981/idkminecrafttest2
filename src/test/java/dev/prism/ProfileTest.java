@@ -102,12 +102,14 @@ public final class ProfileTest {
         check(loaded.allReady() && loaded.enabled.contains(GAP) && loaded.enabled.contains(SHIELD));
         loaded.delay = 4;
         loaded.variation = 2;
+        loaded.eatBelow = 70;
         loaded.fast = false;
         check(loaded.waitTicks() >= 4 && loaded.waitTicks() <= 6);
         loaded.save();
         var restored = new Profile(file);
         check(restored.allReady() && restored.delay == 4 && restored.variation == 2);
         check(!restored.fast);
+        check(restored.eatBelow == 70);
         restored.allOff();
         check(!restored.auto && !restored.walk && !restored.handsFree && restored.enabled.isEmpty());
         check(restored.selected == null);

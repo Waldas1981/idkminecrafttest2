@@ -39,15 +39,22 @@ final class AutoAim {
         return look(p, center.x, center.y, center.z, false);
     }
 
-    static Player nearest(Minecraft mc, double range) {
+    static final double SCAN = 32;
+
+    // Prefer the lowest-health visible player, then the closest. Never a teammate check.
+    static Player weakest(Minecraft mc, double range) {
         var self = mc.player;
         Player best = null;
-        double nearest = range * range;
+        float lowest = Float.MAX_VALUE;
+        double closest = Double.MAX_VALUE;
         for (Player other : mc.level.players()) {
             if (!opponent(self, other) || !self.hasLineOfSight(other)) continue;
             double distance = self.distanceToSqr(other);
-            if (distance < nearest) {
-                nearest = distance;
+            if (distance > range * range) continue;
+            float health = other.getHealth();
+            if (health < lowest || (health == lowest && distance < closest)) {
+                lowest = health;
+                closest = distance;
                 best = other;
             }
         }
