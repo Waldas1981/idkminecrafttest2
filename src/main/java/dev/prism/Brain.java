@@ -49,7 +49,7 @@ final class Brain {
         if (s.hurt()) fight -= 10;
         if (s.blocking() && s.inReach()) fight -= 5;
         score[Act.FIGHT.ordinal()] = Math.max(fight, 0);
-        score[Act.CHASE.ordinal()] = s.visible() ? 40 : 30;
+        score[Act.CHASE.ordinal()] = s.visible() ? 40 : 0;
         score[Act.IDLE.ordinal()] = 1;
         Act best = Act.IDLE;
         double top = -1;
