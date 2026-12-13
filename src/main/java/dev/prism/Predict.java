@@ -43,6 +43,10 @@ final class Predict {
     }
 
     static double clamp(double value) {
-        return Math.max(0, Math.min(1, value));
+        return clamp(value, 0, 1);
+    }
+
+    static double clamp(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 }
