@@ -37,9 +37,9 @@ final class Predict {
      * A small safety margin makes the bot decline a barely-winning trade at low health.
      */
     static double trade(double myHealth, double incomingDps, double theirHealth, double myDps, double margin) {
-        double mine = surviveSeconds(myHealth, incomingDps);
-        double theirs = killSeconds(theirHealth, myDps);
-        return clamp((theirs - mine + margin) / 3.0, -1, 1);
+        double myKill = killSeconds(theirHealth, myDps);
+        double theirKill = surviveSeconds(myHealth, incomingDps);
+        return clamp((theirKill - myKill + margin) / 3.0, -1, 1);
     }
 
     static double clamp(double value) {
