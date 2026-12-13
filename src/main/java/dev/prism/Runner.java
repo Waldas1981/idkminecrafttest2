@@ -30,9 +30,12 @@ final class Runner {
     static final double REACH = 3.4;
     private final Profile profile;
     private final Set<KeyMapping> pressed = new HashSet<>();
+    private final Engagement engagement = new Engagement();
     private final EnumMap<Move, Integer> used = new EnumMap<>(Move.class);
     private final EnumMap<Move, Integer> attempts = new EnumMap<>(Move.class);
-    private int index, wait, ticks, cooldown, stalled, offTarget, swapWait, sprintTries, critTries;
+    private int index, wait, ticks, cooldown, stalled, swapWait, sprintTries, critTries, shieldHold;
+    private String lastPrompt;
+    private boolean strafeRight;
     private Move running, lastMove;
     private Player target;
     private LocalPlayer owner;
@@ -47,6 +50,10 @@ final class Runner {
 
     boolean automatic() {
         return running != null;
+    }
+
+    boolean engaged() {
+        return engagement.active();
     }
 
     private void finish(Minecraft mc) {
@@ -68,6 +75,7 @@ final class Runner {
 
     void shutdown(Minecraft mc) {
         pause(mc);
+        engagement.clear();
         used.clear();
         attempts.clear();
         cooldown = 0;
@@ -76,12 +84,21 @@ final class Runner {
 
     private void stop(Minecraft mc) {
         endWalk(mc);
+        shieldHold = 0;
+        release(mc);
         target = null;
         running = null;
-        index = wait = stalled = offTarget = 0;
+        index = wait = stalled = 0;
         sprintTries = critTries = 0;
         pendingRail = null;
         rail = null;
+        lastPrompt = null;
+    }
+
+    private void say(Minecraft mc, String text) {
+        if (text.equals(lastPrompt)) return;
+        lastPrompt = text;
+        Prism.notify(mc, text);
     }
 
     private void press(KeyMapping key) {
@@ -95,6 +112,7 @@ final class Runner {
         if (mc == null) return;
         for (KeyMapping key : List.copyOf(pressed)) {
             if (key == mc.options.keyUp) continue;
+            if (key == mc.options.keyUse && shieldHold > 0) continue;
             key.setDown(false);
             pressed.remove(key);
         }
@@ -123,19 +141,47 @@ final class Runner {
             return;
         }
         if (swapWait > 0) swapWait--;
+        if (shieldHold > 0 && --shieldHold == 0) {
+            if (pressed.remove(mc.options.keyUse)) mc.options.keyUse.setDown(false);
+        }
         if (profile.enabled.contains(OFFHAND)) equipOffhand(mc);
         Player seen = AutoAim.crosshairTarget(mc);
-        boolean held = mc.options.keyAttack.isDown();
-        if (!held || seen == null) {
-            if (running != null && held && ++offTarget <= 8) return;
-            if (running != null) Prism.notify(mc, "Look at the player and hold Attack");
+        if (seen != null) engagement.aim(seen.getUUID());
+        boolean held = profile.handsFree || mc.options.keyAttack.isDown();
+        if (!held) {
+            engagement.clear();
             stop(mc);
             return;
         }
-        offTarget = 0;
-        if (seen != target) {
+        if (!engagement.active()) {
             stop(mc);
-            target = seen;
+            return;
+        }
+        Player remembered = seen;
+        if (remembered == null) {
+            for (Player other : mc.level.players()) {
+                if (engagement.matches(other.getUUID())) {
+                    remembered = other;
+                    break;
+                }
+            }
+        }
+        boolean eligible = remembered != null && AutoAim.opponent(owner, remembered);
+        double distance = eligible ? owner.distanceToSqr(remembered) : Double.MAX_VALUE;
+        Engagement.State state = engagement.tick(remembered != null, eligible, distance);
+        if (state == Engagement.State.DROP) {
+            say(mc, "Lost the player");
+            stop(mc);
+            return;
+        }
+        // Hold the engagement while the player is away. Nothing is thrown if they come back.
+        if (state == Engagement.State.WAIT || distance > Engagement.KEEP * Engagement.KEEP) {
+            stop(mc);
+            return;
+        }
+        if (remembered != target) {
+            stop(mc);
+            target = remembered;
         }
         if (profile.assist) AutoAim.track(owner, target);
         if (running == null) {
@@ -144,7 +190,7 @@ final class Runner {
                 return;
             }
             if (owner.distanceToSqr(target) > REACH * REACH) {
-                if (!approach(mc)) Prism.notify(mc, "Move into reach");
+                if (!approach(mc)) say(mc, "Move into reach");
                 return;
             }
             running = choose(mc);
@@ -159,7 +205,8 @@ final class Runner {
             rail = null;
             pendingRail = null;
             attempts.put(running, ticks);
-            Prism.notify(mc, running.label);
+            lastPrompt = null;
+            say(mc, running.label);
         }
         Move move = running;
         if (!profile.enabled.contains(move)) {
@@ -173,7 +220,7 @@ final class Runner {
         if (pendingRail != null) {
             if (!pendingRail.confirmed(mc)) {
                 if (ticks >= pendingUntil) {
-                    Prism.notify(mc, "Rail did not appear");
+                    say(mc, "Rail did not appear");
                     used.put(move, ticks + 20);
                     finish(mc);
                 }
@@ -190,16 +237,24 @@ final class Runner {
         if (prompt != null) {
             if (++stalled >= 40) {
                 used.put(move, ticks + 20);
-                Prism.notify(mc, prompt);
+                say(mc, prompt);
                 finish(mc);
-            } else Prism.notify(mc, move.label + " / " + prompt);
+            } else say(mc, move.label + " / " + prompt);
             return;
         }
         stalled = 0;
         sprintTries = critTries = 0;
+        lastPrompt = null;
         index++;
-        wait = profile.waitTicks();
-        if (step == JUMP) wait = 2;
+        wait = switch (step) {
+            case JUMP -> 2;
+            case BACKSTEP -> 3;
+            case STRAFE -> 1;
+            case CROUCH -> 2;
+            case RAISE_SHIELD -> 5;
+            case RETREAT -> 2;
+            default -> profile.waitTicks();
+        };
         if (index == move.steps.length) {
             used.put(move, ticks + 12);
             finish(mc);
@@ -388,6 +443,22 @@ final class Runner {
                 if (!equipAny(mc, Items.SHIELD)) return "Need shield";
                 clicks.prism$use();
                 press(mc.options.keyUse);
+                shieldHold = 5;
+            }
+            case BACKSTEP -> {
+                if (!Footing.clear(mc, true)) return "No room behind";
+                press(mc.options.keyDown);
+            }
+            case STRAFE -> {
+                strafeRight = !strafeRight;
+                press(strafeRight ? mc.options.keyRight : mc.options.keyLeft);
+            }
+            case CROUCH -> press(mc.options.keyShift);
+            case RETREAT -> {
+                if (owner.distanceToSqr(target) > 25) return null;
+                if (!Footing.clear(mc, true)) return "No room behind";
+                press(mc.options.keyDown);
+                return "Backing off";
             }
             case EAT_APPLE -> {
                 if (!equipAny(mc, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)) return "Need apple";

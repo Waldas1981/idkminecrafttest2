@@ -10,6 +10,7 @@ final class Profile {
     final EnumSet<Move> enabled = EnumSet.noneOf(Move.class);
     Move selected;
     boolean assist = true;
+    boolean handsFree = false;
     boolean auto = true,
         walk = true,
         combo = true;
@@ -24,6 +25,7 @@ final class Profile {
         try (var in = Files.newInputStream(file)) {
             props.load(in);
             assist = Boolean.parseBoolean(props.getProperty("assist", "true"));
+            handsFree = Boolean.parseBoolean(props.getProperty("handsFree", "false"));
             auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
             walk = Boolean.parseBoolean(props.getProperty("walk", "true"));
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
@@ -64,10 +66,14 @@ final class Profile {
 
     private static final EnumSet<Move> ATTACKS = EnumSet.of(
         Move.SWORD_COMBO,
+        Move.KNOCKBACK,
         Move.CRIT,
-        Move.SPRINT_RESET,
+        Move.CRIT_CHAIN,
+        Move.W_TAP,
+        Move.BACKSTEP,
+        Move.STRAFE,
         Move.SHIELD_BREAK,
-        Move.TOTEM_HIT,
+        Move.TOTEM_TAP,
         Move.MACE_SMASH,
         Move.MACE_SWORD,
         Move.CART,
@@ -96,7 +102,7 @@ final class Profile {
     }
 
     void allOff() {
-        auto = combo = walk = false;
+        auto = combo = walk = handsFree = false;
         selected = null;
         enabled.clear();
     }
@@ -120,6 +126,7 @@ final class Profile {
         props.setProperty("walk", Boolean.toString(walk));
         props.setProperty("combo", Boolean.toString(combo));
         props.setProperty("assist", Boolean.toString(assist));
+        props.setProperty("handsFree", Boolean.toString(handsFree));
         props.setProperty("auto", Boolean.toString(auto));
         props.setProperty("delay", "" + delay);
         props.setProperty("variation", "" + variation);

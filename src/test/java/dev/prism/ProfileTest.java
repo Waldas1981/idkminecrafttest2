@@ -5,6 +5,7 @@ import static dev.prism.Move.*;
 import java.nio.file.Files;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
@@ -50,9 +51,11 @@ public final class ProfileTest {
     void scoring() {
         var blocking = new ComboPlan(true, true, false, true, false);
         check(blocking.score(SHIELD_BREAK) > blocking.score(SWORD_COMBO));
+        check(blocking.score(GUARD) > blocking.score(SHIELD));
         check(blocking.score(SHIELD) < blocking.score(SWORD_COMBO));
         var hurt = new ComboPlan(true, true, true, false, false);
         check(hurt.score(GAP) > hurt.score(MACE_SMASH));
+        check(hurt.score(RETREAT) > hurt.score(GUARD));
         check(hurt.score(SHIELD) > 0);
         var weak = new ComboPlan(true, true, false, false, true);
         var healthy = new ComboPlan(true, true, false, false, false);
@@ -60,6 +63,10 @@ public final class ProfileTest {
         check(healthy.score(OFFHAND) == 0);
         check(healthy.score(CART) > 0);
         check(new ComboPlan(true, false, false, false, false).score(CRIT) == 0);
+        var close = new ComboPlan(true, true, false, false, false);
+        check(close.score(CRIT_CHAIN) > close.score(SWORD_COMBO));
+        check(close.score(KNOCKBACK) > close.score(CROUCH));
+        check(close.score(RETREAT) == 0);
         check(new ComboPlan(true, false, false, false, false).score(CART) > 0);
         check(new ComboPlan(false, true, false, true, false).score(CRIT) < 1_000);
     }
@@ -101,10 +108,40 @@ public final class ProfileTest {
         var restored = new Profile(file);
         check(restored.allReady() && restored.delay == 4 && restored.variation == 2);
         restored.allOff();
-        check(!restored.auto && !restored.walk && restored.enabled.isEmpty() && restored.selected == null);
+        check(!restored.auto && !restored.walk && !restored.handsFree && restored.enabled.isEmpty());
+        check(restored.selected == null);
         restored.save();
         check(!new Profile(file).auto);
         Files.deleteIfExists(file);
+    }
+
+    @Test
+    void engagementMemory() {
+        var engagement = new Engagement();
+        var first = new UUID(1, 2);
+        var second = new UUID(3, 4);
+        check(!engagement.active());
+        engagement.aim(first);
+        check(engagement.active() && engagement.matches(first) && !engagement.matches(second));
+        engagement.aim(second);
+        check(engagement.matches(second) && !engagement.matches(first));
+        engagement.aim(first);
+        for (int tick = 0; tick < Engagement.TICKS; tick++) {
+            check(engagement.tick(false, false, 0) == Engagement.State.WAIT);
+        }
+        check(engagement.active());
+        check(engagement.tick(false, false, 0) == Engagement.State.DROP);
+        check(!engagement.active());
+        engagement.aim(first);
+        check(engagement.tick(true, true, 4) == Engagement.State.TRACK);
+        check(engagement.tick(true, true, 100) == Engagement.State.WAIT);
+        check(engagement.tick(true, true, 4) == Engagement.State.TRACK);
+        check(engagement.tick(true, false, 4) == Engagement.State.WAIT);
+        for (int tick = 0; tick < Engagement.TICKS; tick++) {
+            check(engagement.tick(true, true, 4) != Engagement.State.DROP);
+        }
+        engagement.clear();
+        check(!engagement.active());
     }
 
     @Test

@@ -62,12 +62,13 @@ final class Loadout {
 
     boolean ready(Move move) {
         return switch (move) {
-            case SWORD_COMBO, CRIT, SPRINT_RESET -> sword;
-            case SHIELD_BREAK -> axe;
+            case SWORD_COMBO, KNOCKBACK, CRIT, CRIT_CHAIN, W_TAP, BACKSTEP, STRAFE -> sword;
+            case SHIELD_BREAK -> axe && sword;
             case MACE_SMASH -> mace;
             case MACE_SWORD -> mace && sword;
-            case TOTEM_HIT, OFFHAND -> totem;
-            case SHIELD -> shield;
+            case TOTEM_TAP, OFFHAND -> totem;
+            case SHIELD, GUARD -> shield;
+            case CROUCH, RETREAT -> true;
             case GAP -> apple;
             case CART -> rail && cart;
             case CART_COMBO -> rail && cart && sword;

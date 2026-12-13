@@ -36,15 +36,21 @@ final class ComboPlan {
 
     int score(Move move) {
         return switch (move) {
-            case GAP -> hurt ? 150 : 0;
-            case SHIELD -> hurt ? 120 : blocking ? 25 : 0;
-            case SHIELD_BREAK -> blocking ? 160 : close ? 30 : 0;
+            case GAP -> hurt ? 160 : 0;
+            case RETREAT -> hurt ? 150 : 0;
+            case GUARD -> hurt ? 125 : blocking ? 85 : 20;
+            case SHIELD -> hurt ? 120 : blocking ? 25 : 15;
+            case SHIELD_BREAK -> blocking ? 165 : close ? 30 : 0;
             case MACE_SMASH -> close ? (weak ? 135 : 118) : 0;
             case MACE_SWORD -> close ? 112 : 0;
+            case CRIT_CHAIN -> close ? (grounded ? 110 : 60) : 0;
+            case KNOCKBACK -> close ? 108 : 0;
             case CRIT -> close ? (grounded ? 105 : 90) : 0;
             case SWORD_COMBO -> close ? (grounded ? 100 : 55) : 0;
-            case SPRINT_RESET -> close ? (grounded ? 96 : 40) : 0;
-            case TOTEM_HIT -> close ? 55 : 0;
+            case BACKSTEP -> close ? 92 : 0;
+            case STRAFE -> close ? 88 : 0;
+            case CROUCH -> close ? 70 : 0;
+            case TOTEM_TAP -> close ? 55 : 0;
             case CART_COMBO -> close ? 92 : 86;
             case CART -> close ? 80 : 84;
             default -> 0;

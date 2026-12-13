@@ -116,10 +116,13 @@ final class Panel extends Screen {
             g.fill(x + 16 - r, y + 16 + i, x + 17 + r, y + 17 + i, i < 0 ? MINT : LILAC);
         }
         text(g, "P R I S M", x + 29, y + 12, WHITE);
-        button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 86, y + 8, 66, p.auto, () -> p.auto = !p.auto);
-        button(g, p.walk ? "Walk: ON" : "Walk: OFF", x + 155, y + 8, 54, p.walk, () -> p.walk = !p.walk);
-        button(g, p.assist ? "Assist: ON" : "Assist: OFF", x + 212, y + 8, 64, p.assist, () ->
+        button(g, p.auto ? "Auto: ON" : "Auto: OFF", x + 84, y + 8, 56, p.auto, () -> p.auto = !p.auto);
+        button(g, p.walk ? "Walk: ON" : "Walk: OFF", x + 143, y + 8, 50, p.walk, () -> p.walk = !p.walk);
+        button(g, p.assist ? "Assist ON" : "Assist OFF", x + 196, y + 8, 58, p.assist, () ->
             p.assist = !p.assist
+        );
+        button(g, p.handsFree ? "Hands ON" : "Hands OFF", x + 257, y + 8, 56, p.handsFree, () ->
+            p.handsFree = !p.handsFree
         );
         text(g, p.enabled.size() + " on", x + w - 64, y + 12, MINT);
         button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
@@ -132,9 +135,11 @@ final class Panel extends Screen {
         int cw = (w - 16) / 2,
             rh = (h - 122) / 5,
             n = 0;
-        String hint = p.auto
-            ? "Hold Attack while your crosshair is on a player"
-            : "Auto paused    /    @ Stop all";
+        String hint = !p.auto
+            ? "Auto paused    /    @ Stop all"
+            : p.handsFree
+                ? "Hands-free: aim at a player once to start"
+                : "Hold Attack while your crosshair is on a player";
         for (Move m : Move.values())
             if (m.section == tab) {
                 int a = x + 9 + (n % 2) * cw,
@@ -203,7 +208,11 @@ final class Panel extends Screen {
                 ? "Enable a move to start"
                 : runner.automatic()
                     ? "Running a sequence"
-                    : "Hold Attack + aim at a player";
+                    : runner.engaged()
+                        ? "Fighting / @ to stop"
+                        : p.handsFree
+                            ? "Aim at a player to start"
+                            : "Hold Attack + aim at a player";
         if (keys) status = "Slots: " + bindings.hotbar();
         while (status.length() > 1 && font.width(status) > w - 80) status = status.substring(
             0,

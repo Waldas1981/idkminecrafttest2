@@ -1,8 +1,8 @@
 # Prism — Sword, Mace and Minecart PvP for Fabric 26.3
 
-Prism is a client-side Fabric mod that runs short melee attack sequences while you hold **Attack** with your crosshair on another player. It has no lock-on and never picks a target for you. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
+Prism is a client-side Fabric mod that chains melee attack sequences against the player you aim at, with shield, crouch, sprint, crit and movement techniques. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
 
-## Install Prism 2.0
+## Install Prism 2.1
 
 1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
 2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first.
@@ -10,44 +10,56 @@ Prism is a client-side Fabric mod that runs short melee attack sequences while y
 
 ## Quick start
 
-Open **`]` → Enable Attacks**, close the panel, then **hold Attack while your crosshair is on a player**. Press **`@`** for all off. New profiles have no moves enabled.
+Open **`]` → Enable Attacks**, close the panel, then **either hold Attack while aiming at a player, or turn on Hands ON and just look at them once**. Press **`@`** for all off. New profiles have no moves enabled.
 
-## Controls
+## How targeting works
 
-* In a world, press **[** or **]** to open the panel. Press either bracket or Esc to close. The game does not pause.
-* **Hold Attack** to fight. The crosshair must stay on another living player within normal attack reach. Look away or release Attack and Prism stops immediately. There is no target memory and no lock key.
-* **`@`** (usually Shift + apostrophe on UK keyboards, Shift + 2 on US keyboards) turns everything off and saves the off state. It also works while typing `@` in chat.
-* **Assist: ON** centres the view on the hitbox of the player you are already looking at, with eased turns. It never turns toward a player you are not aiming at. Turn Assist off to leave the camera entirely to you.
-* **Walk: ON** steps toward the player in front of you on clear level ground when they are out of reach.
-* **Delay** is 1–10 client ticks plus 0–5 random ticks. It changes pacing only; it is not an anti-cheat guarantee.
+* A fight starts when your crosshair is on another living player. Nothing is chosen for you and no other player is acquired automatically.
+* Once started, Prism keeps that same player for **5 seconds** after they break line of sight, leave reach or you look away. It attacks again as soon as they are back within **8 blocks**. After that grace it stops and waits for a new crosshair pick.
+* Looking at a different player switches immediately. `@` stops at once.
+* **Hands ON** removes the need to hold Attack: one crosshair touch starts the fight, and Prism keeps attacking, steering and moving until the grace expires or you press `@`. **Hands OFF** needs Attack held, as before.
+* **Assist ON** eases the view onto the engaged player, so hits keep landing while hands-free. **Assist OFF** leaves the camera to you; retention still works, but hits only land when you aim.
 
 ## Moves
 
 **Sword**
-* **Sword combo** — sword out, charged hit, sprint reset, charged hit.
+* **Sword combo** — three hits with a sprint reset.
+* **Knockback** — sprint hit, then a follow-up.
 * **Jump crit** — jump and swing while falling, without sprinting.
+* **Crit chain** — crit opener, knockback, then another hit.
 * **W-tap** — sprint into a charged hit.
-* **Shield break** — switch to an axe and hit a raised shield.
-* **Totem tap** — equip a totem, then hit with the sword.
+* **Backstep** — hit, step back, sprint in and hit.
+* **Strafe** — circle sideways while hitting.
+* **Shield break** — axe hit, then a sword follow-up.
+* **Totem tap** — hold a totem, then hit.
 
 **Mace**
 * **Mace smash** — switch to a mace, jump and strike while falling.
 * **Mace > sword** — mace smash, then a sword follow-up.
 
 **Carts**
-* **TNT minecart** — place a rail on clear ground beside the player, place a TNT minecart, then strike the cart.
+* **TNT minecart** — rail on clear ground beside the player, TNT minecart, then strike the cart.
 * **Cart > sword** — the same, then a sword hit on the player.
 
 **Defence**
-* **Totem of Undying** (background) — moves a totem into your offhand from your inventory.
-* **Shield** — raises a hotbar shield.
-* **Golden apple** — eats a golden apple.
+* **Shield** — raise a shield and hold it.
+* **Guard** — shield, crouch, then strike.
+* **Crouch tap** — crouch, then hit.
+* **Back off** — walk backwards until out of reach.
+* **Totem of Undying** (background) — moves a totem into your offhand.
+* **Golden apple** — eat a golden apple.
 
-**Combo: ON** picks enabled moves that are ready and least recently tried, preferring a shield break against a raised shield, a golden apple at half health, a mace against a low-health player, and sword swings in normal reach. **Combo: OFF** cycles enabled moves in fixed order. Nothing runs while a move’s items are missing.
+**Combo: ON** picks enabled moves that are ready and least recently tried. It prefers a shield break against a raised shield, a golden apple or back-off at half health, guard when hurt, a mace against a low-health player, and crouch or strafe for variety. **Combo: OFF** cycles enabled moves in fixed order. Nothing runs while the items it needs are missing.
+
+## Movement and timing
+
+* **Walk: ON** closes distance on clear level ground and sprints while doing it. Backstep, strafe, crouch and back-off press the normal movement keys for a tick or two.
+* **Delay** is 1–10 client ticks plus 0–5 random ticks per action. Jumps and shield holds use short fixed holds. This changes pacing only; it is not an anti-cheat guarantee.
 
 ## Limits
 
-* Attacks only happen when your own crosshair is on that player, so a bad aim or a server-side reach difference can cancel a step.
+* Every hit still needs your own crosshair on the player at that tick, so a server-side reach difference can cancel a swing.
+* Shields only block when actually used; they do not make you invulnerable.
 * TNT minecart placement needs clear ground near the player and reachable rails and minecarts.
-* Local prediction is not a server acknowledgement. Plugins can reject placement, change reach or cancel damage.
+* Local prediction is not a server acknowledgement. Plugins can reject placement or change reach.
 * No damage, combo or survival outcome is guaranteed.
