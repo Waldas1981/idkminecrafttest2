@@ -138,7 +138,7 @@ public final class ProfileTest {
         check(!engagement.active());
         engagement.aim(first);
         check(engagement.tick(true, true, 4) == Engagement.State.TRACK);
-        check(engagement.tick(true, true, 1_000) == Engagement.State.WAIT);
+        check(engagement.tick(true, true, Engagement.KEEP * Engagement.KEEP + 1) == Engagement.State.WAIT);
         check(engagement.tick(true, true, 4) == Engagement.State.TRACK);
         check(engagement.tick(true, false, 4) == Engagement.State.WAIT);
         for (int tick = 0; tick < Engagement.TICKS; tick++) {
