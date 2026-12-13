@@ -21,9 +21,10 @@ final class Hud implements HudElement {
         if (client == null || mc.player == null || mc.level == null || mc.gui.screen() != null) return;
         if (mc.gui.hud.isHidden()) return;
         Profile profile = client.profile();
+        if (!profile.hud) return;
         Runner runner = client.runner();
         var font = mc.font;
-        int x = 6, y = 6, w = 158, h = 46;
+        int x = 6, y = 6, w = 168, h = 58;
         g.fill(x, y, x + w, y + h, 0xa00b0f1c);
         g.fill(x, y, x + 2, y + h, MINT);
         g.text(font, "P R I S M   " + runner.phase(), x + 7, y + 5, MINT);
@@ -43,7 +44,17 @@ final class Hud implements HudElement {
         else line = runner.line() == null ? "Idle" : runner.line();
         if (line.length() > 24) line = line.substring(0, 24);
         g.text(font, line, x + 7, y + 30, MUTED);
-        g.text(font, "You " + String.format("%.1f", mc.player.getHealth()) + " hp", x + 7, y + 39,
+        g.text(font, "You " + String.format("%.1f", mc.player.getHealth()) + " hp", x + 7, y + 38,
             mc.player.getHealth() <= mc.player.getMaxHealth() * .35f ? DANGER : WHITE);
+        int near = 0;
+        for (Player other : mc.level.players()) {
+            if (other != mc.player && other.isAlive() && mc.player.distanceToSqr(other) <= 10_000) near++;
+        }
+        String tool = mc.player.getMainHandItem().isEmpty()
+            ? "hand"
+            : mc.player.getMainHandItem().getHoverName().getString();
+        if (tool.length() > 12) tool = tool.substring(0, 12);
+        g.text(font, "K " + runner.kills() + "  D " + runner.deaths() + "  Near " + near + "  " + tool,
+            x + 7, y + 47, MUTED);
     }
 }

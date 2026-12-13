@@ -14,7 +14,8 @@ final class Profile {
     boolean fast = true;
     boolean auto = true,
         walk = true,
-        combo = true;
+        combo = true,
+        hud = true;
     int delay = 1,
         variation = 1,
         eatBelow = 60;
@@ -32,6 +33,7 @@ final class Profile {
             auto = Boolean.parseBoolean(props.getProperty("auto", "false"));
             walk = Boolean.parseBoolean(props.getProperty("walk", "true"));
             combo = Boolean.parseBoolean(props.getProperty("combo", "true"));
+            hud = Boolean.parseBoolean(props.getProperty("hud", "true"));
             delay = read(props, "delay", 1, 10);
             variation = read(props, "variation", 0, 5);
             eatBelow = read(props, "eatBelow", 30, 90);
@@ -117,6 +119,9 @@ final class Profile {
         }
         enabled.add(Move.AUTO_SHIELD);
         enabled.add(Move.WEB_ESCAPE);
+        enabled.add(Move.AUTO_TOOL);
+        enabled.add(Move.WATER_MLG);
+        enabled.add(Move.PATH_CLEAR);
         auto = true;
         if (selected == null) cycle();
     }
@@ -145,6 +150,7 @@ final class Profile {
         Properties props = new Properties();
         props.setProperty("walk", Boolean.toString(walk));
         props.setProperty("combo", Boolean.toString(combo));
+        props.setProperty("hud", Boolean.toString(hud));
         props.setProperty("assist", Boolean.toString(assist));
         props.setProperty("handsFree", Boolean.toString(handsFree));
         props.setProperty("fast", Boolean.toString(fast));
@@ -156,8 +162,14 @@ final class Profile {
         if (selected != null) props.setProperty("selected", selected.name());
         try {
             Files.createDirectories(file.getParent());
-            try (var out = Files.newOutputStream(file)) {
+            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+            try (var out = Files.newOutputStream(temp)) {
                 props.store(out, "Prism");
+            }
+            try {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
             }
             return true;
         } catch (IOException e) {

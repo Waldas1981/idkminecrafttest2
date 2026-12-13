@@ -87,12 +87,13 @@ public final class ProfileTest {
         var file = Files.createTempDirectory("prism").resolve("prism.properties");
         var fresh = new Profile(file);
         check(fresh.enabled.isEmpty() && fresh.auto && fresh.combo && fresh.walk && fresh.assist);
-        check(fresh.handsFree && fresh.fast);
+        check(fresh.handsFree && fresh.fast && fresh.hud);
         fresh.attacks();
         check(fresh.attacksReady() && !fresh.allReady());
         fresh.matchKit(move -> move == Move.WEB || move == Move.MACE_SMASH || move == Move.AUTO_SHIELD);
         check(fresh.enabled.contains(Move.WEB) && fresh.enabled.contains(Move.MACE_SMASH));
         check(fresh.enabled.contains(Move.AUTO_SHIELD) && fresh.enabled.contains(Move.WEB_ESCAPE));
+        check(fresh.enabled.contains(AUTO_TOOL) && fresh.enabled.contains(WATER_MLG));
         check(fresh.enabled.contains(SWORD_COMBO) && fresh.enabled.contains(CART_COMBO));
         fresh.save();
         var loaded = new Profile(file);
@@ -111,12 +112,28 @@ public final class ProfileTest {
         check(restored.allReady() && restored.delay == 4 && restored.variation == 2);
         check(!restored.fast);
         check(restored.eatBelow == 70);
+        restored.hud = false;
+        restored.save();
+        check(!new Profile(file).hud);
         restored.allOff();
         check(!restored.auto && !restored.walk && !restored.handsFree && restored.enabled.isEmpty());
         check(restored.selected == null);
         restored.save();
         check(!new Profile(file).auto);
         Files.deleteIfExists(file);
+    }
+
+    @Test
+    void brainOrdering() {
+        check(Brain.choose(new Brain.Scene(true, false, false, false, false, true, true, false, false, 20), null) == Brain.Act.BREAKOUT);
+        check(Brain.choose(new Brain.Scene(false, true, false, false, false, false, true, false, true, 20), null) == Brain.Act.MLG);
+        check(Brain.choose(new Brain.Scene(false, false, true, false, false, true, true, false, false, 20), null) == Brain.Act.DODGE);
+        check(Brain.choose(new Brain.Scene(false, false, false, true, false, false, true, false, false, 8), null) == Brain.Act.HEAL);
+        check(Brain.choose(new Brain.Scene(false, false, false, true, true, true, true, false, false, 6), null) == Brain.Act.HEAL);
+        check(Brain.choose(new Brain.Scene(false, false, false, false, false, true, true, false, false, 20), null) == Brain.Act.FIGHT);
+        check(Brain.choose(new Brain.Scene(false, false, false, false, false, false, true, false, false, 20), null) == Brain.Act.CHASE);
+        check(Brain.choose(new Brain.Scene(false, false, false, false, false, false, false, false, false, 20), null) == Brain.Act.IDLE);
+        check(Brain.label(Brain.Act.BREAKOUT).equals("Breaking out"));
     }
 
     @Test

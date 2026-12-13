@@ -1,8 +1,8 @@
-# Prism — Sword, Mace and Minecart PvP for Fabric 26.3
+# Prism — a PvP brain for Fabric 26.3
 
 Prism is a client-side Fabric mod that chains melee attack sequences against the player you aim at, with shield, potion, apple, cobweb, sprint, crit and movement techniques. This independent project is not an official Minecraft product and is not endorsed by Mojang or Microsoft. Only use automation where the server permits it.
 
-## Install Prism 2.6
+## Install Prism 2.7
 
 1. Use **Minecraft Java Edition 26.3**, Java 25 and Fabric Loader 0.20.1.
 2. Download the **JAR asset** from [Releases](https://github.com/Waldas1981/idkminecrafttest2/releases) and install Fabric API 0.169.0+26.3. Place both JARs in your instance’s `mods` folder. Remove previous Prism versions first.
@@ -10,11 +10,28 @@ Prism is a client-side Fabric mod that chains melee attack sequences against the
 
 ## HUD
 
-A small readout in the top-left shows the current state (Scanning, Chasing, Fighting, Recovering), the target's name, health and distance, the active move, and your own health. It hides while a screen is open.
+A small readout in the top-left shows the current state (Scanning, Chasing, Fighting, Healing, Dodging, Breaking out, Water clutch), the target's name, health and distance, the active move, your own health, kills, deaths, players within 100 blocks and the item in your hand. It hides while a screen is open, and **Mind → HUD** turns it off.
+
+## The mind
+
+Prism is not a fixed list of moves any more. Every tick a **utility brain** scores what matters most and does that one thing:
+
+| Score | Action | When |
+| --- | --- | --- |
+| 120 | **Break out** | a cobweb has you trapped |
+| 110 | **Water clutch** | you are falling more than three blocks with a water bucket |
+| 100 | **Dodge** | a minecart or TNT is within four blocks |
+| 55–96 | **Heal** | below the eat threshold, rising as health drops |
+| 60 | **Fight** | the player is inside reach |
+| 30–40 | **Chase** | the player is known but out of reach |
+
+The previous action gets a small bonus so it does not dither between two near-equal choices. Healing loses points while the player is in reach, so you keep trading hits at 50% health but disengage and eat below roughly a third.
 
 ## Quick start
 
 Open **`]` → Match kit**, close the panel, then **either hold Attack while aiming at a player, or turn on Hands ON and just look at them once**. Press **`@`** for all off. New profiles have no moves enabled.
+
+**Mind** is the fifth tab: it holds **Auto tool**, **Water clutch** and **Path clear**, the HUD switch, the current brain state and your kill/death counters.
 
 ## How targeting works
 
@@ -52,6 +69,11 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * **Cobweb** — place a cobweb on clear ground beside the player.
 * **Web > hit** — the same, then hit the player.
 
+**Mind**
+* **Auto tool** (background) — before mining, swaps to the fastest hotbar tool for that block, computed from each item's destroy speed.
+* **Water clutch** (background) — in a fall over three blocks, looks down and places water under your feet.
+* **Path clear** (background) — when a chase is blocked by plants, snow layers or crops, mines them with the best tool instead of pushing into them.
+
 **Defence**
 * **Shield** — raise a shield and hold it.
 * **Guard** — shield, crouch, then strike.
@@ -62,7 +84,7 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * **Turtle Master** — use a Turtle Master potion.
 * **Escape pearl** — turn away from the player, look down and throw an ender pearl when in danger.
 * **Auto shield** (background) — holds a shield between moves while the player is close.
-* **Break cobweb** (background) — mines the cobweb you are standing in.
+* **Break cobweb** (background) — mines the cobweb you are standing in, **equipping the best tool first**. A golden apple in your hand cannot break a web, so the tool always comes before the heal, even at 2 hearts; eating resumes as soon as you are free.
 * **Totem of Undying** (background) — moves a totem into your offhand.
 
 **Combo: ON** picks enabled moves that are ready and least recently tried. It prefers a shield break against a raised shield, a golden apple or back-off at half health, guard when hurt, a mace against a low-health player, and crouch or strafe for variety. **Combo: OFF** cycles enabled moves in fixed order. Nothing runs while the items it needs are missing.
@@ -73,11 +95,21 @@ Open **`]` → Match kit**, close the panel, then **either hold Attack while aim
 * Prism takes items from storage slots 9–35 into an empty hotbar slot, and if the bar is full it swaps into the currently held slot instead of giving up. Auto shield uses a shield already in your hand or pulls one from storage.
 * **Keybinds are scanned, not assumed:** Prism presses your own Use, Attack, Jump, Sneak and movement keys, and the panel footer shows the scanned Use/Attack/Jump/Sneak binds. Equip and placement use direct slot selection and game interactions rather than simulated number keys.
 * **Walk: ON** drives movement: it sprints into range, circles the player instead of standing still, jumps when blocked or when the player is above, and backs away at low health. It ignores short ledges only when the ground is solid and free of lava, fire, magma, cactus, powder snow, campfires and berry bushes. You do not need to press movement keys.
-* Prism also backs out of range when a **TNT minecart** is within four blocks of you.
+* Prism also backs out of range when a **TNT minecart** or primed TNT is within four blocks of you.
+* Chasing is blocked-aware: it jumps obstacles, and with **Path clear** on it mines soft blocks in front instead of grinding against them.
+* While healing (brain action **Heal**) it backs away instead of walking into the player.
 * **Delay** is 1–10 client ticks plus 0–5 random ticks per action. Jumps and shield holds use short fixed holds. This changes pacing only; it is not an anti-cheat guarantee.
+
+## Stability
+
+* The client tick body runs inside a guard: a failure inside Prism stops the current sequence and is logged, instead of crashing the game.
+* Key state is released on pause, screen open, world change and `@`; the panel never leaves movement or attack keys held.
+* `config/prism.properties` is written atomically and a corrupt or partial file falls back to defaults instead of breaking startup.
 
 ## Limits
 
+* The best tool is chosen by destroy speed, not by enchantments or durability; a nearly broken tool may still be picked.
+* A water clutch needs a free block face below you; in caves or over a void it will not fire.
 * Every hit still needs your own crosshair on the player at that tick, so a server-side reach difference can cancel a swing.
 * Shields only block when actually used, potions take time to drink, and eating holds you still. A pearl can throw you into worse terrain. Nothing here makes you invulnerable or guarantees survival, and automated play can be detected or punished by a server.
 * TNT minecart placement needs clear ground near the player and reachable rails and minecarts.

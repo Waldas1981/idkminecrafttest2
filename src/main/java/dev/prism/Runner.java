@@ -18,8 +18,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * One short weapon sequence at a time. It starts only while Attack is held and the
@@ -45,6 +47,10 @@ final class Runner {
     private int popWindow;
     private int pendingUntil;
     private boolean sprinted;
+    private Brain.Act act = Brain.Act.IDLE;
+    private int kills, deaths, webTries, toolSwaps, webEscapes;
+    private boolean breaking, dead;
+    private UUID credited;
 
     Runner(Profile profile) {
         this.profile = profile;
@@ -68,10 +74,30 @@ final class Runner {
 
     String phase() {
         if (!profile.auto) return "Paused";
+        if (act == Brain.Act.BREAKOUT) return "Breaking out";
+        if (act == Brain.Act.MLG) return "Water clutch";
+        if (act == Brain.Act.DODGE) return "Dodging";
         if (!engagement.active()) return profile.handsFree ? "Scanning" : "Idle";
+        if (act == Brain.Act.HEAL) return "Healing";
         if (running != null) return critical() ? "Recovering" : "Fighting";
         if (target != null && owner != null && owner.distanceToSqr(target) > REACH * REACH) return "Chasing";
         return "Ready";
+    }
+
+    Brain.Act act() {
+        return act;
+    }
+
+    int kills() {
+        return kills;
+    }
+
+    int deaths() {
+        return deaths;
+    }
+
+    int toolSwaps() {
+        return toolSwaps;
     }
 
     String line() {
@@ -120,6 +146,9 @@ final class Runner {
         site = null;
         consumeStarted = false;
         webFallback = false;
+        breaking = false;
+        webTries = 0;
+        act = Brain.Act.IDLE;
         lastPrompt = null;
     }
 
@@ -141,6 +170,7 @@ final class Runner {
         for (KeyMapping key : List.copyOf(pressed)) {
             if (key == mc.options.keyUp) continue;
             if (key == mc.options.keyUse && shieldHold > 0) continue;
+            if (key == mc.options.keyAttack && breaking) continue;
             key.setDown(false);
             pressed.remove(key);
         }
@@ -171,14 +201,42 @@ final class Runner {
         return null;
     }
 
-    // Looking away from the opponent to mine a web is deliberate and brief.
-    private void escapeWeb(Minecraft mc, BlockPos pos) {
-        AutoAim.faceBlock(owner, new net.minecraft.world.phys.Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5));
+    // Swap to the fastest tool, face the block and mine it. Low health is no excuse:
+    // a golden apple in hand cannot break a web, so the tool always comes first.
+    private boolean escapeWeb(Minecraft mc, BlockPos pos) {
+        BlockState state = mc.level.getBlockState(pos);
+        if (state.getBlock() != Blocks.COBWEB) return false;
+        if (profile.enabled.contains(AUTO_TOOL) && !Tools.equip(mc, state)) {
+            toolSwaps++;
+            say(mc, "Tool: " + Tools.label(mc));
+            return true;
+        }
+        AutoAim.faceBlock(owner, new Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5));
+        if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
+            say(mc, "Breaking cobweb");
+            return true;
+        }
         press(mc.options.keyAttack);
-        say(mc, "Breaking cobweb");
+        breaking = true;
+        if (webTries++ == 0) webEscapes++;
+        say(mc, "Breaking cobweb with " + Tools.label(mc));
+        return true;
     }
 
     void tick(Minecraft mc) {
+        try {
+            run(mc);
+        } catch (RuntimeException e) {
+            // A single bad frame must never take the game down.
+            System.err.println("Prism: recovered from a tick failure");
+            e.printStackTrace();
+            try {
+                stop(mc);
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private void run(Minecraft mc) {
         ticks++;
         if (profile.enabled.isEmpty()) {
             if (owner != null) pause(mc);
@@ -197,19 +255,40 @@ final class Runner {
         if (hadTotem && offhand.isEmpty()) popWindow = 80;
         hadTotem = offhand.getItem() == Items.TOTEM_OF_UNDYING;
         if (popWindow > 0) popWindow--;
-        if (profile.enabled.contains(WEB_ESCAPE)) {
+        breaking = false;
+        if (profile.auto && profile.enabled.contains(WEB_ESCAPE)) {
             BlockPos stuck = web(mc);
             if (stuck != null) {
                 stop(mc);
-                escapeWeb(mc, stuck);
+                breaking = true;
+                webTries = 0;
+                if (!escapeWeb(mc, stuck)) webTries = 0;
+                act = Brain.Act.BREAKOUT;
                 return;
             }
+        }
+        if (profile.auto && profile.enabled.contains(WATER_MLG) && clutch(mc)) {
+            act = Brain.Act.MLG;
+            return;
         }
         if (swapWait > 0) swapWait--;
         if (shieldHold > 0 && --shieldHold == 0) {
             if (pressed.remove(mc.options.keyUse)) mc.options.keyUse.setDown(false);
         }
         if (profile.enabled.contains(OFFHAND)) equipOffhand(mc);
+        if (target != null && (!target.isAlive() || target.isRemoved())) {
+            if (credited == null || !credited.equals(target.getUUID())) {
+                credited = target.getUUID();
+                kills++;
+                say(mc, "Kill counted");
+            }
+        }
+        if (owner.isDeadOrDying()) {
+            if (!dead) {
+                dead = true;
+                deaths++;
+            }
+        } else dead = false;
         Player seen = AutoAim.crosshairTarget(mc);
         if (seen != null) engagement.aim(seen.getUUID());
         boolean held = profile.handsFree || mc.options.keyAttack.isDown();
@@ -265,6 +344,7 @@ final class Runner {
             if (head) AutoAim.trackHead(owner, target);
             else AutoAim.track(owner, target);
         }
+        act = Brain.choose(scene(mc), act);
         autoMove(mc);
         if (running == null) {
             if (cooldown > 0) {
@@ -279,7 +359,7 @@ final class Runner {
                 guard(mc);
                 return;
             }
-            running = choose(mc, far);
+            running = choose(mc, far, act == Brain.Act.HEAL);
             if (running == null) {
                 cooldown = 3;
                 guard(mc);
@@ -350,12 +430,16 @@ final class Runner {
         }
     }
 
-    private Move choose(Minecraft mc, boolean far) {
+    private Move choose(Minecraft mc, boolean far, boolean heal) {
         if (profile.combo) {
             Loadout kit = new Loadout(mc);
             Move best = situation().best(
                 profile.enabled,
-                m -> (!far || recovery(m)) && used.getOrDefault(m, 0) <= ticks && kit.ready(m),
+                m ->
+                    (!far || recovery(m)) &&
+                    (!heal || recovery(m)) &&
+                    used.getOrDefault(m, 0) <= ticks &&
+                    kit.ready(m),
                 attempts
             );
             if (best == null && !far && kit.ready(STRIKE)) best = STRIKE;
@@ -363,7 +447,9 @@ final class Runner {
         }
         Move candidate = lastMove == null ? profile.selected : profile.nextAfter(lastMove);
         for (int i = 0; candidate != null && i < profile.enabled.size(); i++) {
-            if ((!far || recovery(candidate)) && used.getOrDefault(candidate, 0) <= ticks) return candidate;
+            if ((!far || recovery(candidate)) && (!heal || recovery(candidate)) && used.getOrDefault(candidate, 0) <= ticks) {
+                return candidate;
+            }
             candidate = profile.nextAfter(candidate);
         }
         if (!far && new Loadout(mc).ready(STRIKE)) return STRIKE;
@@ -415,11 +501,72 @@ final class Runner {
         return false;
     }
 
+    // Water bucket under the feet during a long fall.
+    private boolean clutch(Minecraft mc) {
+        if (owner.onGround() || owner.isInWater() || owner.isInLava() || owner.fallDistance < 3f) return false;
+        if (!Tools.has(mc, Items.WATER_BUCKET)) return false;
+        var below = owner.blockPosition().below();
+        var face = Placement.trace(mc, below, true);
+        if (face == null) return false;
+        if (!AutoAim.faceBlock(owner, face.getLocation())) return false;
+        if (!mc.gameMode.useItemOn(owner, InteractionHand.MAIN_HAND, face).consumesAction()) return false;
+        say(mc, "Water clutch");
+        return true;
+    }
+
+    private Brain.Scene scene(Minecraft mc) {
+        boolean falling =
+            !owner.onGround() && !owner.isInWater() && !owner.isInLava() && owner.fallDistance > 3f;
+        return new Brain.Scene(
+            web(mc) != null,
+            falling,
+            minecart(mc),
+            hurt(),
+            critical(),
+            target != null && owner.distanceToSqr(target) <= REACH * REACH,
+            target != null,
+            target != null && target.isBlocking(),
+            Tools.has(mc, Items.WATER_BUCKET),
+            owner.getHealth()
+        );
+    }
+
+    // Vegetation in the way is mined with the best tool instead of walked into.
+    private boolean blocked(Minecraft mc) {
+        if (!profile.enabled.contains(PATH_CLEAR)) return false;
+        if (!owner.horizontalCollision || !owner.onGround()) return false;
+        var front = owner.getDirection();
+        for (int dy = 0; dy <= 1; dy++) {
+            var pos = owner.blockPosition().above(dy).relative(front);
+            if (!Tools.soft(mc, pos)) continue;
+            var state = mc.level.getBlockState(pos);
+            if (profile.enabled.contains(AUTO_TOOL) && !Tools.equip(mc, state)) {
+                toolSwaps++;
+                return true;
+            }
+            AutoAim.faceBlock(owner, new Vec3(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5));
+            if (!(mc.hitResult instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
+                say(mc, "Aim at leaves");
+                return true;
+            }
+            press(mc.options.keyAttack);
+            breaking = true;
+            say(mc, "Clearing the path");
+            return true;
+        }
+        return false;
+    }
+
     private void autoMove(Minecraft mc) {
         if (!profile.walk || target == null || owner == null) return;
-        if (minecart(mc)) {
+        if (act == Brain.Act.DODGE || minecart(mc)) {
             if (Footing.clear(mc, true)) press(mc.options.keyDown);
             say(mc, "TNT minecart - backing off");
+            return;
+        }
+        if (blocked(mc)) return;
+        if (act == Brain.Act.HEAL) {
+            if (owner.distanceToSqr(target) < 36 && Footing.clear(mc, true)) press(mc.options.keyDown);
             return;
         }
         double distance = Math.hypot(target.getX() - owner.getX(), target.getZ() - owner.getZ());

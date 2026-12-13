@@ -63,6 +63,19 @@ public final class Prism implements ClientModInitializer {
     }
 
     private void tick(Minecraft mc) {
+        try {
+            gate(mc);
+        } catch (RuntimeException e) {
+            // Never let a bad frame take the client down.
+            System.err.println("Prism: recovered from an input tick failure");
+            e.printStackTrace();
+            try {
+                runner.shutdown(mc);
+            } catch (RuntimeException ignored) {}
+        }
+    }
+
+    private void gate(Minecraft mc) {
         boolean menu = left.consumeClick() | right.consumeClick();
         if (
             mc.player == null ||

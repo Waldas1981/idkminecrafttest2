@@ -52,7 +52,10 @@ enum Move {
     ESCAPE(3, "Escape pearl", "Look down and pearl away when in danger", PEARL),
     OFFHAND(3, "Totem of Undying", "Auto: keep a totem in your offhand", TOTEM),
     AUTO_SHIELD(3, "Auto shield", "Auto: hold a shield between moves"),
-    WEB_ESCAPE(3, "Break cobweb", "Auto: mine the cobweb you are stuck in");
+    WEB_ESCAPE(3, "Break cobweb", "Auto: mine the cobweb you are stuck in"),
+    AUTO_TOOL(4, "Auto tool", "Auto: swap to the best tool before breaking"),
+    WATER_MLG(4, "Water clutch", "Auto: place water below you in a long fall"),
+    PATH_CLEAR(4, "Path clear", "Auto: mine soft blocks blocking the chase");
 
     final int section;
     final String label, hint;
@@ -66,7 +69,14 @@ enum Move {
     }
 
     boolean passive() {
-        return this == OFFHAND || this == AUTO_SHIELD || this == WEB_ESCAPE;
+        return (
+            this == OFFHAND ||
+            this == AUTO_SHIELD ||
+            this == WEB_ESCAPE ||
+            this == AUTO_TOOL ||
+            this == WATER_MLG ||
+            this == PATH_CLEAR
+        );
     }
 
     // Never shown or enabled: only fills the gap when nothing else is ready.

@@ -13,7 +13,7 @@ import net.minecraft.network.chat.Component;
 
 final class Panel extends Screen {
 
-    private static final String[] TABS = { "Sword", "Mace", "Traps", "Defence" };
+    private static final String[] TABS = { "Sword", "Mace", "Traps", "Defence", "Mind" };
     private static final int MINT = 0xff66f1d3,
         WHITE = 0xfff1f3ff,
         MUTED = 0xffa3aec9,
@@ -126,8 +126,8 @@ final class Panel extends Screen {
         );
         text(g, p.enabled.size() + " on", x + w - 64, y + 12, MINT);
         button(g, "x", x + w - 25, y + 8, 17, false, this::onClose);
-        int tw = (w - 16) / 4;
-        for (int i = 0; i < 4; i++) {
+        int tw = (w - 16) / TABS.length;
+        for (int i = 0; i < TABS.length; i++) {
             int id = i;
             button(g, TABS[i], x + 9 + i * tw, y + 31, tw - 3, tab == i, () -> tab = id);
             if (tab == i) g.fill(x + 15 + i * tw, y + 46, x + tw + i * tw - 1, y + 47, LILAC);
@@ -180,6 +180,15 @@ final class Panel extends Screen {
         button(g, "Eat <" + p.eatBelow + "%", x + 9 + 4 * qw, row, qw - 4, p.eatBelow >= 70, () ->
             p.eatBelow = p.eatBelow >= 80 ? 50 : p.eatBelow + 10
         );
+        if (tab == 4) {
+            int by = y + 54 + rh;
+            button(g, p.hud ? "HUD: ON" : "HUD: OFF", x + 9, by, cw - 4, p.hud, () -> p.hud = !p.hud);
+            button(g, "Brain: " + runner.phase(), x + 9 + cw, by, 2 * cw - 8, runner.engaged(), () -> {});
+            String line = "K " + runner.kills() + "  /  D " + runner.deaths() + "  /  Tools swapped " + runner.toolSwaps();
+            text(g, line, x + 12, by + 22, MUTED);
+            text(g, "Mind: auto tool, water clutch and path clearing" , x + 12, by + 32, LILAC);
+            hint = "Utility-scored brain: escape, clutch, dodge, heal, fight, chase";
+        }
         if (my >= row && my < row + 16 && mx >= x + 9 && mx < x + w - 9) {
             hint = switch ((mx - x - 9) / qw) {
                 case 0 -> "ON: pick by situation. OFF: fixed order.";
