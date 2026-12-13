@@ -82,7 +82,7 @@ public final class ProfileTest {
 
     @Test
     void profile() throws Exception {
-        var file = Files.createTempFile("prism", ".properties");
+        var file = Files.createTempDirectory("prism").resolve("prism.properties");
         var fresh = new Profile(file);
         check(fresh.enabled.isEmpty() && fresh.auto && fresh.combo && fresh.walk && fresh.assist);
         fresh.attacks();
